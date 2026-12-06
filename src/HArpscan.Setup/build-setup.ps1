@@ -1,0 +1,52 @@
+param(
+    [string]$CertThumbprint = ""
+)
+
+$ErrorActionPreference = "Stop"
+$setupDir = Split-Path -Parent $MyInvocation.MyCommand.Path
+$srcDir = Split-Path -Parent $setupDir
+$root = Split-Path -Parent $srcDir
+Set-Location $root
+
+$csc = "C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
+$signtool = "C:\Program Files (x86)\Windows Kits\10\bin\10.0.19041.0\x64\signtool.exe"
+$iconPath = Join-Path $root "src\WinArpExplorer.App\Assets\h-arpscan.ico"
+$payloadZip = Join-Path $root "src\HArpscan.Setup\payload.zip"
+$installerDir = Join-Path $root "dist\installer"
+$setupExe = Join-Path $installerDir "setup.exe"
+
+New-Item -ItemType Directory -Force -Path $installerDir | Out-Null
+
+if (-not $CertThumbprint) {
+    $cert = Get-ChildItem Cert:\CurrentUser\My -CodeSigningCert | Where-Object { $_.Subject -eq "CN=H-arpscan (asydalwr), O=asydalwr" } | Select-Object -First 1
+    if (-not $cert) {
+        $cert = New-SelfSignedCertificate -Type CodeSigningCert -Subject "CN=H-arpscan (asydalwr), O=asydalwr" -FriendlyName "H-arpscan Code Signing" -CertStoreLocation "Cert:\CurrentUser\My" -HashAlgorithm SHA256 -NotAfter (Get-Date).AddYears(3)
+    }
+    $CertThumbprint = $cert.Thumbprint
+    Export-Certificate -Cert $cert -FilePath (Join-Path $installerDir "H-arpscan-CodeSigning.cer") -Force | Out-Null
+}
+
+& $signtool sign /sha1 $CertThumbprint /fd SHA256 /d "H-arpscan" /du "https://github.com/asydalwr" "dist\H-arpscan\H-arpscan.exe"
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+& $signtool sign /sha1 $CertThumbprint /fd SHA256 /d "H-arpscan CLI" /du "https://github.com/asydalwr" "dist\H-arpscan\h-arpscan-cli.exe"
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+if (Test-Path $payloadZip) { Remove-Item $payloadZip -Force }
+Compress-Archive -Path "dist\H-arpscan\*" -DestinationPath $payloadZip -CompressionLevel Optimal
+
+& $csc /nologo /target:winexe /platform:x64 /optimize+ `
+    "/out:$setupExe" `
+    "/win32icon:$iconPath" `
+    "/resource:$payloadZip,payload.zip" `
+    "/resource:$iconPath,h-arpscan.ico" `
+    "/r:System.IO.Compression.dll" `
+    "/r:System.IO.Compression.FileSystem.dll" `
+    "/r:Microsoft.CSharp.dll" `
+    "src\HArpscan.Setup\SetupProgram.cs"
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+& $signtool sign /sha1 $CertThumbprint /fd SHA256 /d "H-arpscan Setup" /du "https://github.com/asydalwr" $setupExe
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+Write-Host "=== SIGNATURES ===" -ForegroundColor Cyan
+Get-AuthenticodeSignature "dist\H-arpscan\H-arpscan.exe", "dist\H-arpscan\h-arpscan-cli.exe", $setupExe | Format-Table Path, Status, @{N='Subject';E={$_.SignerCertificate.Subject}} -AutoSize

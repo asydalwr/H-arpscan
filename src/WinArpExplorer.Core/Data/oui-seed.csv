@@ -1,0 +1,767 @@
+Registry,Assignment,Organization Name,Organization Address
+MA-L,00000C,Cisco Systems Inc,San Jose CA US
+MA-L,00005E,IANA,Marina del Rey CA US
+MA-L,000142,Cisco Systems Inc,San Jose CA US
+MA-L,000423,Intel Corporation,Santa Clara CA US
+MA-L,000569,VMware Inc.,Palo Alto CA US
+MA-L,000C29,VMware Inc.,Palo Alto CA US
+MA-L,000D3A,Microsoft Corporation,Redmond WA US
+MA-L,000E0C,Intel Corporation,Santa Clara CA US
+MA-L,001122,Cimsys Inc,CA US
+MA-L,00155D,Microsoft Corporation,Redmond WA US
+MA-L,00163E,Xensource Inc.,Cambridge GB
+MA-L,001788,Philips Lighting BV,Eindhoven NL
+MA-L,0019D1,Intel Corporation,Santa Clara CA US
+MA-L,001B21,Intel Corporation,Santa Clara CA US
+MA-L,001C14,VMware Inc.,Palo Alto CA US
+MA-L,001D0F,TP-Link Technologies Co. Ltd.,Shenzhen CN
+MA-L,001DD8,Microsoft Corporation,Redmond WA US
+MA-L,001E67,Intel Corporation,Santa Clara CA US
+MA-L,00215A,Hewlett Packard,Palo Alto CA US
+MA-L,002248,Microsoft Corporation,Redmond WA US
+MA-L,0023AE,Dell Inc.,Round Rock TX US
+MA-L,0024D7,Intel Corporation,Santa Clara CA US
+MA-L,002590,Super Micro Computer Inc.,San Jose CA US
+MA-L,0026B9,Dell Inc.,Round Rock TX US
+MA-L,005056,VMware Inc.,Palo Alto CA US
+MA-L,00E04C,Realtek Semiconductor Corp.,Hsinchu TW
+MA-L,04D4C4,ASUSTek Computer Inc.,Taipei TW
+MA-L,080027,PCS Systemtechnik GmbH (VirtualBox),Munich DE
+MA-L,0C9D92,ASUSTek Computer Inc.,Taipei TW
+MA-L,1062E5,D-Link International,Singapore SG
+MA-L,14CC20,TP-Link Technologies Co. Ltd.,Shenzhen CN
+MA-L,180373,Dell Inc.,Round Rock TX US
+MA-L,18D6C7,TP-Link Technologies Co. Ltd.,Shenzhen CN
+MA-L,1C1B0D,Giga-Byte Technology Co. Ltd.,New Taipei TW
+MA-L,204747,Dell Inc.,Round Rock TX US
+MA-L,245EBE,QNAP Systems Inc.,New Taipei TW
+MA-L,246F28,Espressif Inc.,Shanghai CN
+MA-L,286ABA,Apple Inc.,Cupertino CA US
+MA-L,2C5491,Microsoft Corporation,Redmond WA US
+MA-L,3085A9,ASUSTek Computer Inc.,Taipei TW
+MA-L,3497F6,ASUSTek Computer Inc.,Taipei TW
+MA-L,38EA8E,Microsoft Corporation,Redmond WA US
+MA-L,3C5282,Hewlett Packard,Palo Alto CA US
+MA-L,3C7C3F,ASUSTek Computer Inc.,Taipei TW
+MA-L,40B076,ASUSTek Computer Inc.,Taipei TW
+MA-L,448A5B,Micro-Star INTL Co. Ltd.,New Taipei TW
+MA-L,482CA0,Xiaomi Communications Co Ltd,Beijing CN
+MA-L,4C3275,Apple Inc.,Cupertino CA US
+MA-L,50C7BF,TP-Link Technologies Co. Ltd.,Shenzhen CN
+MA-L,525400,QEMU / KVM Virtual NIC,Global
+MA-L,5404A6,ASUSTek Computer Inc.,Taipei TW
+MA-L,58961D,Intel Corporation,Santa Clara CA US
+MA-L,5CF938,Apple Inc.,Cupertino CA US
+MA-L,6038E0,Belkin International Inc.,Playa Vista CA US
+MA-L,641C67,Samsung Electronics Co. Ltd.,Suwon KR
+MA-L,6854ED,Amazon Technologies Inc.,Seattle WA US
+MA-L,6C4B90,LiteON Technology Corporation,Taipei TW
+MA-L,7085C2,ASRock Incorporation,Taipei TW
+MA-L,74DA38,Edimax Technology Co. Ltd.,Taipei TW
+MA-L,782BCB,Dell Inc.,Round Rock TX US
+MA-L,7C10C9,ASUSTek Computer Inc.,Taipei TW
+MA-L,807D3A,Espressif Inc.,Shanghai CN
+MA-L,8416F9,TP-Link Technologies Co. Ltd.,Shenzhen CN
+MA-L,88665A,Apple Inc.,Cupertino CA US
+MA-L,8C8590,Apple Inc.,Cupertino CA US
+MA-L,902B34,Giga-Byte Technology Co. Ltd.,New Taipei TW
+MA-L,94659C,Intel Corporation,Santa Clara CA US
+MA-L,98DED0,TP-Link Technologies Co. Ltd.,Shenzhen CN
+MA-L,9C5C8E,ASUSTek Computer Inc.,Taipei TW
+MA-L,A0369F,Intel Corporation,Santa Clara CA US
+MA-L,A44CC8,Dell Inc.,Round Rock TX US
+MA-L,A85E45,ASUSTek Computer Inc.,Taipei TW
+MA-L,AC1F6B,Super Micro Computer Inc.,San Jose CA US
+MA-L,B0BE76,TP-Link Technologies Co. Ltd.,Shenzhen CN
+MA-L,B42E99,Giga-Byte Technology Co. Ltd.,New Taipei TW
+MA-L,B827EB,Raspberry Pi Foundation,Cambridge GB
+MA-L,BC5FF4,ASRock Incorporation,Taipei TW
+MA-L,C025E9,TP-Link Technologies Co. Ltd.,Shenzhen CN
+MA-L,C46E1F,TP-Link Technologies Co. Ltd.,Shenzhen CN
+MA-L,C86000,ASUSTek Computer Inc.,Taipei TW
+MA-L,CC2D83,LG Electronics,Seoul KR
+MA-L,D05099,ASRock Incorporation,Taipei TW
+MA-L,D43D7E,Micro-Star INTL Co. Ltd.,New Taipei TW
+MA-L,D850E6,ASUSTek Computer Inc.,Taipei TW
+MA-L,DC4A3E,Hewlett Packard,Palo Alto CA US
+MA-L,DCA632,Raspberry Pi Trading Ltd,Cambridge GB
+MA-L,E03F49,ASUSTek Computer Inc.,Taipei TW
+MA-L,E45F01,Raspberry Pi Trading Ltd,Cambridge GB
+MA-L,E89F80,Belkin International Inc.,Playa Vista CA US
+MA-L,EC086B,TP-Link Technologies Co. Ltd.,Shenzhen CN
+MA-L,F01898,Apple Inc.,Cupertino CA US
+MA-L,F4F5E8,Google Inc.,Mountain View CA US
+MA-L,F81A67,TP-Link Technologies Co. Ltd.,Shenzhen CN
+MA-L,FC3497,ASUSTek Computer Inc.,Taipei TW
+MA-L,107B44,ASUSTek Computer Inc.,Taipei TW
+MA-L,001132,Synology Incorporated,Taipei TW
+MA-L,7483C2,Ubiquiti Inc,New York NY US
+MA-L,F09FC2,Ubiquiti Inc,New York NY US
+MA-L,B4FBE4,Ubiquiti Inc,New York NY US
+MA-L,D4CA6D,Routerboard.com (MikroTik),Riga LV
+MA-L,CC2DE0,Routerboard.com (MikroTik),Riga LV
+MA-L,48A98A,Routerboard.com (MikroTik),Riga LV
+MA-L,001422,Dell Inc.,Round Rock TX US
+MA-L,00188B,Dell Inc.,Round Rock TX US
+MA-L,00219B,Dell Inc.,Round Rock TX US
+MA-L,34E6D7,Dell Inc.,Round Rock TX US
+MA-L,001A11,Google Inc.,Mountain View CA US
+MA-L,3C5AB4,Google Inc.,Mountain View CA US
+MA-L,000A95,Apple Inc.,Cupertino CA US
+MA-L,0016CB,Apple Inc.,Cupertino CA US
+MA-L,3C0754,Apple Inc.,Cupertino CA US
+MA-L,A483E7,Apple Inc.,Cupertino CA US
+MA-L,D8BB2C,Apple Inc.,Cupertino CA US
+MA-L,0012FB,Samsung Electronics Co. Ltd.,Suwon KR
+MA-L,001599,Samsung Electronics Co. Ltd.,Suwon KR
+MA-L,380197,Samsung Electronics Co. Ltd.,Suwon KR
+MA-L,5C3C27,Samsung Electronics Co. Ltd.,Suwon KR
+MA-L,8C7712,Samsung Electronics Co. Ltd.,Suwon KR
+MA-L,00E0FC,Huawei Technologies Co. Ltd,Shenzhen CN
+MA-L,286ED4,Huawei Technologies Co. Ltd,Shenzhen CN
+MA-L,4846FB,Huawei Technologies Co. Ltd,Shenzhen CN
+MA-L,D46E0E,TP-Link Technologies Co. Ltd.,Shenzhen CN
+MA-L,A0F3C1,TP-Link Technologies Co. Ltd.,Shenzhen CN
+MA-L,00095B,Netgear,San Jose CA US
+MA-L,001E2A,Netgear,San Jose CA US
+MA-L,28C68E,Netgear,San Jose CA US
+MA-L,9C3DCF,Netgear,San Jose CA US
+MA-L,001BFC,ASUSTek Computer Inc.,Taipei TW
+MA-L,0013D4,ASUSTek Computer Inc.,Taipei TW
+MA-L,704D7B,ASUSTek Computer Inc.,Taipei TW
+MA-L,0014BF,Cisco-Linksys LLC,Irvine CA US
+MA-L,0018F8,Cisco-Linksys LLC,Irvine CA US
+MA-L,20AA4B,Cisco-Linksys LLC,Irvine CA US
+MA-L,001AA0,Dell Inc.,Round Rock TX US
+MA-L,001CC0,Intel Corporation,Santa Clara CA US
+MA-L,001F3B,Intel Corporation,Santa Clara CA US
+MA-L,00215C,Intel Corporation,Santa Clara CA US
+MA-L,00216A,Intel Corporation,Santa Clara CA US
+MA-L,0022FA,Intel Corporation,Santa Clara CA US
+MA-L,0024D6,Intel Corporation,Santa Clara CA US
+MA-L,002710,Intel Corporation,Santa Clara CA US
+MA-L,3C970E,Wistron InfoComm (Lenovo),Taipei TW
+MA-L,54EE75,Wistron InfoComm (Lenovo),Taipei TW
+MA-L,98FA9B,LCFC (HeFei) Electronics (Lenovo),Hefei CN
+MA-L,C85B76,LCFC (HeFei) Electronics (Lenovo),Hefei CN
+MA-L,000C76,Micro-Star INTL Co. Ltd.,New Taipei TW
+MA-L,0019DB,Micro-Star INTL Co. Ltd.,New Taipei TW
+MA-L,00241D,Giga-Byte Technology Co. Ltd.,New Taipei TW
+MA-L,50E549,Giga-Byte Technology Co. Ltd.,New Taipei TW
+MA-L,E0D55E,Giga-Byte Technology Co. Ltd.,New Taipei TW
+MA-L,70B3D5,IEEE Registration Authority,Piscataway NJ US
+MA-L,000F4B,Oracle Corporation,Redwood Shores CA US
+MA-L,0021F6,Oracle Corporation,Redwood Shores CA US
+MA-L,000476,3Com Corporation,Marlborough MA US
+MA-L,0050BA,D-Link Corporation,Taipei TW
+MA-L,1C7EE5,D-Link International,Singapore SG
+MA-L,28107B,D-Link International,Singapore SG
+MA-L,000B82,Grandstream Networks Inc.,Boston MA US
+MA-L,0004F2,Polycom,San Jose CA US
+MA-L,001E4C,Hon Hai Precision Ind. Co. Ltd. (Foxconn),New Taipei TW
+MA-L,002268,Hon Hai Precision Ind. Co. Ltd. (Foxconn),New Taipei TW
+MA-L,74E50B,Intel Corporation,Santa Clara CA US
+MA-L,8086F2,Intel Corporation,Santa Clara CA US
+MA-L,8C8CAA,Intel Corporation,Santa Clara CA US
+MA-L,A434D9,Intel Corporation,Santa Clara CA US
+MA-L,B4B676,Intel Corporation,Santa Clara CA US
+MA-L,D43B04,Intel Corporation,Santa Clara CA US
+MA-L,E4B318,Intel Corporation,Santa Clara CA US
+MA-L,F40669,Intel Corporation,Santa Clara CA US
+MA-L,001E8C,ASUSTek Computer Inc.,Taipei TW
+MA-L,00248C,ASUSTek Computer Inc.,Taipei TW
+MA-L,002618,ASUSTek Computer Inc.,Taipei TW
+MA-L,14DAE9,ASUSTek Computer Inc.,Taipei TW
+MA-L,00D861,Micro-Star INTL Co. Ltd.,New Taipei TW
+MA-L,2CF05D,Micro-Star INTL Co. Ltd.,New Taipei TW
+MA-L,D8CB8A,Micro-Star INTL Co. Ltd.,New Taipei TW
+MA-L,000AEB,Shenzhen TP-LINK Technologies Co. Ltd.,Shenzhen CN
+MA-L,10FEED,TP-Link Technologies Co. Ltd.,Shenzhen CN
+MA-L,60E327,TP-Link Technologies Co. Ltd.,Shenzhen CN
+MA-L,E8DE27,TP-Link Technologies Co. Ltd.,Shenzhen CN
+MA-L,00089B,ICP Electronics Inc. (QNAP),New Taipei TW
+MA-L,0001E6,Hewlett Packard,Palo Alto CA US
+MA-L,001438,Hewlett Packard,Palo Alto CA US
+MA-L,0018FE,Hewlett Packard,Palo Alto CA US
+MA-L,0025B3,Hewlett Packard,Palo Alto CA US
+MA-L,B499BA,Hewlett Packard,Palo Alto CA US
+MA-L,0017A4,Hewlett Packard,Palo Alto CA US
+MA-L,2C27D7,Hewlett Packard,Palo Alto CA US
+MA-L,6C3BE5,Hewlett Packard,Palo Alto CA US
+MA-L,000D93,Apple Inc.,Cupertino CA US
+MA-L,001124,Apple Inc.,Cupertino CA US
+MA-L,0017F2,Apple Inc.,Cupertino CA US
+MA-L,001CB3,Apple Inc.,Cupertino CA US
+MA-L,0023DF,Apple Inc.,Cupertino CA US
+MA-L,002500,Apple Inc.,Cupertino CA US
+MA-L,0026BB,Apple Inc.,Cupertino CA US
+MA-L,040CCE,Apple Inc.,Cupertino CA US
+MA-L,10DDB1,Apple Inc.,Cupertino CA US
+MA-L,18AF61,Apple Inc.,Cupertino CA US
+MA-L,24A074,Apple Inc.,Cupertino CA US
+MA-L,34159E,Apple Inc.,Cupertino CA US
+MA-L,40331A,Apple Inc.,Cupertino CA US
+MA-L,4860BC,Apple Inc.,Cupertino CA US
+MA-L,5855CA,Apple Inc.,Cupertino CA US
+MA-L,60F81D,Apple Inc.,Cupertino CA US
+MA-L,68AB1E,Apple Inc.,Cupertino CA US
+MA-L,70CD60,Apple Inc.,Cupertino CA US
+MA-L,7831C1,Apple Inc.,Cupertino CA US
+MA-L,843835,Apple Inc.,Cupertino CA US
+MA-L,90840D,Apple Inc.,Cupertino CA US
+MA-L,A45E60,Apple Inc.,Cupertino CA US
+MA-L,B8E856,Apple Inc.,Cupertino CA US
+MA-L,C82A14,Apple Inc.,Cupertino CA US
+MA-L,D023DB,Apple Inc.,Cupertino CA US
+MA-L,E0ACCB,Apple Inc.,Cupertino CA US
+MA-L,F0DBE2,Apple Inc.,Cupertino CA US
+MA-L,FCFC48,Apple Inc.,Cupertino CA US
+MA-L,000E3B,Hawking Technologies Inc.,Irvine CA US
+MA-L,001195,D-Link Corporation,Taipei TW
+MA-L,00179A,D-Link Corporation,Taipei TW
+MA-L,001B11,D-Link Corporation,Taipei TW
+MA-L,001CF0,D-Link Corporation,Taipei TW
+MA-L,002191,D-Link Corporation,Taipei TW
+MA-L,0022B0,D-Link Corporation,Taipei TW
+MA-L,00265A,D-Link Corporation,Taipei TW
+MA-L,9094E4,D-Link International,Singapore SG
+MA-L,000E2E,Edimax Technology Co. Ltd.,Taipei TW
+MA-L,001F1F,Edimax Technology Co. Ltd.,Taipei TW
+MA-L,801F02,Edimax Technology Co. Ltd.,Taipei TW
+MA-L,001310,Cisco-Linksys LLC,Irvine CA US
+MA-L,0016B6,Cisco-Linksys LLC,Irvine CA US
+MA-L,001A70,Cisco-Linksys LLC,Irvine CA US
+MA-L,001C10,Cisco-Linksys LLC,Irvine CA US
+MA-L,001DD9,Cisco-Linksys LLC,Irvine CA US
+MA-L,002129,Cisco-Linksys LLC,Irvine CA US
+MA-L,00226B,Cisco-Linksys LLC,Irvine CA US
+MA-L,002369,Cisco-Linksys LLC,Irvine CA US
+MA-L,00259C,Cisco-Linksys LLC,Irvine CA US
+MA-L,687F74,Cisco-Linksys LLC,Irvine CA US
+MA-L,C0C1C0,Cisco-Linksys LLC,Irvine CA US
+MA-L,00090F,Fortinet Inc.,Sunnyvale CA US
+MA-L,085B0E,Fortinet Inc.,Sunnyvale CA US
+MA-L,704CA5,Fortinet Inc.,Sunnyvale CA US
+MA-L,906CAC,Fortinet Inc.,Sunnyvale CA US
+MA-L,001B17,Palo Alto Networks,Santa Clara CA US
+MA-L,B40C25,Palo Alto Networks,Santa Clara CA US
+MA-L,000B86,Aruba a Hewlett Packard Enterprise company,Sunnyvale CA US
+MA-L,001A1E,Aruba a Hewlett Packard Enterprise company,Sunnyvale CA US
+MA-L,24DEC6,Aruba a Hewlett Packard Enterprise company,Sunnyvale CA US
+MA-L,94B40F,Aruba a Hewlett Packard Enterprise company,Sunnyvale CA US
+MA-L,001372,Dell Inc.,Round Rock TX US
+MA-L,0015C5,Dell Inc.,Round Rock TX US
+MA-L,001D09,Dell Inc.,Round Rock TX US
+MA-L,001EC9,Dell Inc.,Round Rock TX US
+MA-L,002170,Dell Inc.,Round Rock TX US
+MA-L,002219,Dell Inc.,Round Rock TX US
+MA-L,0024E8,Dell Inc.,Round Rock TX US
+MA-L,14FEB5,Dell Inc.,Round Rock TX US
+MA-L,24B6FD,Dell Inc.,Round Rock TX US
+MA-L,5C260A,Dell Inc.,Round Rock TX US
+MA-L,B8AC6F,Dell Inc.,Round Rock TX US
+MA-L,D4AE52,Dell Inc.,Round Rock TX US
+MA-L,F04DA2,Dell Inc.,Round Rock TX US
+MA-L,F8B156,Dell Inc.,Round Rock TX US
+MA-L,00045A,The Linksys Group Inc.,Irvine CA US
+MA-L,000625,The Linksys Group Inc.,Irvine CA US
+MA-L,000C41,The Linksys Group Inc.,Irvine CA US
+MA-L,000F66,Cisco-Linksys LLC,Irvine CA US
+MA-L,001217,Cisco-Linksys LLC,Irvine CA US
+MA-L,3460F9,TP-Link Systems Inc,Irvine CA US
+MA-L,5091E3,TP-Link Systems Inc,Irvine CA US
+MA-L,A842A1,TP-Link Systems Inc,Irvine CA US
+MA-L,B09575,TP-Link Systems Inc,Irvine CA US
+MA-L,D84732,TP-Link Systems Inc,Irvine CA US
+MA-L,E4C32A,TP-Link Systems Inc,Irvine CA US
+MA-L,149182,Belkin International Inc.,Playa Vista CA US
+MA-L,EC1A59,Belkin International Inc.,Playa Vista CA US
+MA-L,00180A,Cisco Meraki,San Francisco CA US
+MA-L,0C8DDB,Cisco Meraki,San Francisco CA US
+MA-L,881544,Cisco Meraki,San Francisco CA US
+MA-L,E0553D,Cisco Meraki,San Francisco CA US
+MA-L,001794,Cisco Systems Inc,San Jose CA US
+MA-L,001B54,Cisco Systems Inc,San Jose CA US
+MA-L,002304,Cisco Systems Inc,San Jose CA US
+MA-L,002699,Cisco Systems Inc,San Jose CA US
+MA-L,58971E,Cisco Systems Inc,San Jose CA US
+MA-L,70695A,Cisco Systems Inc,San Jose CA US
+MA-L,8478AC,Cisco Systems Inc,San Jose CA US
+MA-L,000874,Dell Inc.,Round Rock TX US
+MA-L,000BDB,Dell Inc.,Round Rock TX US
+MA-L,000F1F,Dell Inc.,Round Rock TX US
+MA-L,001143,Dell Inc.,Round Rock TX US
+MA-L,00123F,Dell Inc.,Round Rock TX US
+MA-L,0050F2,Microsoft Corporation,Redmond WA US
+MA-L,00125A,Microsoft Corporation,Redmond WA US
+MA-L,0017FA,Microsoft Corporation,Redmond WA US
+MA-L,281878,Microsoft Corporation,Redmond WA US
+MA-L,6045BD,Microsoft Corporation,Redmond WA US
+MA-L,7C1E52,Microsoft Corporation,Redmond WA US
+MA-L,7CED8D,Microsoft Corporation,Redmond WA US
+MA-L,985FD3,Microsoft Corporation,Redmond WA US
+MA-L,B4AE2B,Microsoft Corporation,Redmond WA US
+MA-L,C83F26,Microsoft Corporation,Redmond WA US
+MA-L,000E6A,3Com Europe Ltd,Hemel Hempstead GB
+MA-L,000420,Slim Devices Inc. (Logitech),Sunnyvale CA US
+MA-L,001F20,Logitech Europe SA,Morges CH
+MA-L,0017C8,Kyocera Mita Corporation,Osaka JP
+MA-L,000048,Seiko Epson Corporation,Suwa JP
+MA-L,0026AB,Seiko Epson Corporation,Suwa JP
+MA-L,000074,Ricoh Company Ltd.,Tokyo JP
+MA-L,000085,Canon Inc.,Tokyo JP
+MA-L,001E8F,Canon Inc.,Tokyo JP
+MA-L,0021B7,Lexmark International Inc.,Lexington KY US
+MA-L,001BA9,Brother Industries Ltd.,Nagoya JP
+MA-L,30055C,Brother Industries Ltd.,Nagoya JP
+MA-L,0000AA,Xerox Corporation,Webster NY US
+MA-L,001083,Hewlett Packard,Palo Alto CA US
+MA-L,001321,Hewlett Packard,Palo Alto CA US
+MA-L,001B78,Hewlett Packard,Palo Alto CA US
+MA-L,00237D,Hewlett Packard,Palo Alto CA US
+MA-L,3C4A92,Hewlett Packard,Palo Alto CA US
+MA-L,9C8E99,Hewlett Packard,Palo Alto CA US
+MA-L,D89D67,Hewlett Packard,Palo Alto CA US
+MA-L,000C43,Ralink Technology Corp.,Hsinchu TW
+MA-L,001E58,D-Link Corporation,Taipei TW
+MA-L,001B63,Apple Inc.,Cupertino CA US
+MA-L,001EC2,Apple Inc.,Cupertino CA US
+MA-L,0021E9,Apple Inc.,Cupertino CA US
+MA-L,002241,Apple Inc.,Cupertino CA US
+MA-L,002312,Apple Inc.,Cupertino CA US
+MA-L,002332,Apple Inc.,Cupertino CA US
+MA-L,00236C,Apple Inc.,Cupertino CA US
+MA-L,002436,Apple Inc.,Cupertino CA US
+MA-L,00254B,Apple Inc.,Cupertino CA US
+MA-L,0025BC,Apple Inc.,Cupertino CA US
+MA-L,002608,Apple Inc.,Cupertino CA US
+MA-L,00264A,Apple Inc.,Cupertino CA US
+MA-L,0026B0,Apple Inc.,Cupertino CA US
+MA-L,003065,Apple Inc.,Cupertino CA US
+MA-L,003EE1,Apple Inc.,Cupertino CA US
+MA-L,0050E4,Apple Inc.,Cupertino CA US
+MA-L,006171,Apple Inc.,Cupertino CA US
+MA-L,008865,Apple Inc.,Cupertino CA US
+MA-L,00A040,Apple Inc.,Cupertino CA US
+MA-L,00C610,Apple Inc.,Cupertino CA US
+MA-L,00CDFE,Apple Inc.,Cupertino CA US
+MA-L,00F4B9,Apple Inc.,Cupertino CA US
+MA-L,00F76F,Apple Inc.,Cupertino CA US
+MA-L,041552,Apple Inc.,Cupertino CA US
+MA-L,041E64,Apple Inc.,Cupertino CA US
+MA-L,042665,Apple Inc.,Cupertino CA US
+MA-L,04489A,Apple Inc.,Cupertino CA US
+MA-L,044BED,Apple Inc.,Cupertino CA US
+MA-L,0452F3,Apple Inc.,Cupertino CA US
+MA-L,045453,Apple Inc.,Cupertino CA US
+MA-L,0469F8,Apple Inc.,Cupertino CA US
+MA-L,04DB56,Apple Inc.,Cupertino CA US
+MA-L,04E536,Apple Inc.,Cupertino CA US
+MA-L,04F13E,Apple Inc.,Cupertino CA US
+MA-L,04F7E4,Apple Inc.,Cupertino CA US
+MA-L,080007,Apple Inc.,Cupertino CA US
+MA-L,086698,Apple Inc.,Cupertino CA US
+MA-L,086D41,Apple Inc.,Cupertino CA US
+MA-L,087045,Apple Inc.,Cupertino CA US
+MA-L,087402,Apple Inc.,Cupertino CA US
+MA-L,0C1539,Apple Inc.,Cupertino CA US
+MA-L,0C3021,Apple Inc.,Cupertino CA US
+MA-L,0C3E9F,Apple Inc.,Cupertino CA US
+MA-L,0C4DE9,Apple Inc.,Cupertino CA US
+MA-L,0C5101,Apple Inc.,Cupertino CA US
+MA-L,0C74C2,Apple Inc.,Cupertino CA US
+MA-L,0C771A,Apple Inc.,Cupertino CA US
+MA-L,0CBC9F,Apple Inc.,Cupertino CA US
+MA-L,0CD746,Apple Inc.,Cupertino CA US
+MA-L,101C0C,Apple Inc.,Cupertino CA US
+MA-L,1040F3,Apple Inc.,Cupertino CA US
+MA-L,10417F,Apple Inc.,Cupertino CA US
+MA-L,1093E9,Apple Inc.,Cupertino CA US
+MA-L,109ADD,Apple Inc.,Cupertino CA US
+MA-L,14109F,Apple Inc.,Cupertino CA US
+MA-L,14205E,Apple Inc.,Cupertino CA US
+MA-L,145A05,Apple Inc.,Cupertino CA US
+MA-L,148FC6,Apple Inc.,Cupertino CA US
+MA-L,1499E2,Apple Inc.,Cupertino CA US
+MA-L,182032,Apple Inc.,Cupertino CA US
+MA-L,183451,Apple Inc.,Cupertino CA US
+MA-L,186590,Apple Inc.,Cupertino CA US
+MA-L,189EFC,Apple Inc.,Cupertino CA US
+MA-L,18E7F4,Apple Inc.,Cupertino CA US
+MA-L,18EE69,Apple Inc.,Cupertino CA US
+MA-L,18F643,Apple Inc.,Cupertino CA US
+MA-L,1C1AC0,Apple Inc.,Cupertino CA US
+MA-L,1C36BB,Apple Inc.,Cupertino CA US
+MA-L,1C5CF2,Apple Inc.,Cupertino CA US
+MA-L,1C9148,Apple Inc.,Cupertino CA US
+MA-L,1CABA7,Apple Inc.,Cupertino CA US
+MA-L,1CE62B,Apple Inc.,Cupertino CA US
+MA-L,2078F0,Apple Inc.,Cupertino CA US
+MA-L,20A2E4,Apple Inc.,Cupertino CA US
+MA-L,20AB37,Apple Inc.,Cupertino CA US
+MA-L,20C9D0,Apple Inc.,Cupertino CA US
+MA-L,241EEB,Apple Inc.,Cupertino CA US
+MA-L,24A2E1,Apple Inc.,Cupertino CA US
+MA-L,24AB81,Apple Inc.,Cupertino CA US
+MA-L,24F094,Apple Inc.,Cupertino CA US
+MA-L,280B5C,Apple Inc.,Cupertino CA US
+MA-L,283737,Apple Inc.,Cupertino CA US
+MA-L,285AEB,Apple Inc.,Cupertino CA US
+MA-L,286AB8,Apple Inc.,Cupertino CA US
+MA-L,28CFDA,Apple Inc.,Cupertino CA US
+MA-L,28CFE9,Apple Inc.,Cupertino CA US
+MA-L,28E02C,Apple Inc.,Cupertino CA US
+MA-L,28E14C,Apple Inc.,Cupertino CA US
+MA-L,28ED6A,Apple Inc.,Cupertino CA US
+MA-L,28F076,Apple Inc.,Cupertino CA US
+MA-L,2C1F23,Apple Inc.,Cupertino CA US
+MA-L,2C3361,Apple Inc.,Cupertino CA US
+MA-L,2CB43A,Apple Inc.,Cupertino CA US
+MA-L,2CF0A2,Apple Inc.,Cupertino CA US
+MA-L,2CF0EE,Apple Inc.,Cupertino CA US
+MA-L,3010E4,Apple Inc.,Cupertino CA US
+MA-L,3035AD,Apple Inc.,Cupertino CA US
+MA-L,30636B,Apple Inc.,Cupertino CA US
+MA-L,3090AB,Apple Inc.,Cupertino CA US
+MA-L,30F7C5,Apple Inc.,Cupertino CA US
+MA-L,3408BC,Apple Inc.,Cupertino CA US
+MA-L,341298,Apple Inc.,Cupertino CA US
+MA-L,34363B,Apple Inc.,Cupertino CA US
+MA-L,3451C9,Apple Inc.,Cupertino CA US
+MA-L,34A395,Apple Inc.,Cupertino CA US
+MA-L,34AB37,Apple Inc.,Cupertino CA US
+MA-L,34C059,Apple Inc.,Cupertino CA US
+MA-L,34E2FD,Apple Inc.,Cupertino CA US
+MA-L,380F4A,Apple Inc.,Cupertino CA US
+MA-L,38484C,Apple Inc.,Cupertino CA US
+MA-L,3866F0,Apple Inc.,Cupertino CA US
+MA-L,3871DE,Apple Inc.,Cupertino CA US
+MA-L,38B54D,Apple Inc.,Cupertino CA US
+MA-L,38C986,Apple Inc.,Cupertino CA US
+MA-L,38CA73,Apple Inc.,Cupertino CA US
+MA-L,3C15C2,Apple Inc.,Cupertino CA US
+MA-L,3C2EFF,Apple Inc.,Cupertino CA US
+MA-L,3CA6F6,Apple Inc.,Cupertino CA US
+MA-L,3CD0F8,Apple Inc.,Cupertino CA US
+MA-L,3CE072,Apple Inc.,Cupertino CA US
+MA-L,403004,Apple Inc.,Cupertino CA US
+MA-L,403CFC,Apple Inc.,Cupertino CA US
+MA-L,404D7F,Apple Inc.,Cupertino CA US
+MA-L,406C8F,Apple Inc.,Cupertino CA US
+MA-L,40831D,Apple Inc.,Cupertino CA US
+MA-L,4098AD,Apple Inc.,Cupertino CA US
+MA-L,40A6D9,Apple Inc.,Cupertino CA US
+MA-L,40B395,Apple Inc.,Cupertino CA US
+MA-L,40CBC0,Apple Inc.,Cupertino CA US
+MA-L,40D32D,Apple Inc.,Cupertino CA US
+MA-L,440010,Apple Inc.,Cupertino CA US
+MA-L,442A60,Apple Inc.,Cupertino CA US
+MA-L,444C0C,Apple Inc.,Cupertino CA US
+MA-L,44D884,Apple Inc.,Cupertino CA US
+MA-L,44FB42,Apple Inc.,Cupertino CA US
+MA-L,48437C,Apple Inc.,Cupertino CA US
+MA-L,48746E,Apple Inc.,Cupertino CA US
+MA-L,48A195,Apple Inc.,Cupertino CA US
+MA-L,48D705,Apple Inc.,Cupertino CA US
+MA-L,48E9F1,Apple Inc.,Cupertino CA US
+MA-L,4C57CA,Apple Inc.,Cupertino CA US
+MA-L,4C7C5F,Apple Inc.,Cupertino CA US
+MA-L,4C8D79,Apple Inc.,Cupertino CA US
+MA-L,4CB199,Apple Inc.,Cupertino CA US
+MA-L,503237,Apple Inc.,Cupertino CA US
+MA-L,507A55,Apple Inc.,Cupertino CA US
+MA-L,5082D5,Apple Inc.,Cupertino CA US
+MA-L,50EAD6,Apple Inc.,Cupertino CA US
+MA-L,542696,Apple Inc.,Cupertino CA US
+MA-L,5433CB,Apple Inc.,Cupertino CA US
+MA-L,544E90,Apple Inc.,Cupertino CA US
+MA-L,54724F,Apple Inc.,Cupertino CA US
+MA-L,54AE27,Apple Inc.,Cupertino CA US
+MA-L,54E43A,Apple Inc.,Cupertino CA US
+MA-L,54EAA8,Apple Inc.,Cupertino CA US
+MA-L,581FAA,Apple Inc.,Cupertino CA US
+MA-L,58404E,Apple Inc.,Cupertino CA US
+MA-L,58B035,Apple Inc.,Cupertino CA US
+MA-L,5C5948,Apple Inc.,Cupertino CA US
+MA-L,5C8D4E,Apple Inc.,Cupertino CA US
+MA-L,5C95AE,Apple Inc.,Cupertino CA US
+MA-L,5C969D,Apple Inc.,Cupertino CA US
+MA-L,5C97F3,Apple Inc.,Cupertino CA US
+MA-L,5CF5DA,Apple Inc.,Cupertino CA US
+MA-L,5CF7E6,Apple Inc.,Cupertino CA US
+MA-L,600308,Apple Inc.,Cupertino CA US
+MA-L,60334B,Apple Inc.,Cupertino CA US
+MA-L,606944,Apple Inc.,Cupertino CA US
+MA-L,609217,Apple Inc.,Cupertino CA US
+MA-L,60C547,Apple Inc.,Cupertino CA US
+MA-L,60D9C7,Apple Inc.,Cupertino CA US
+MA-L,60F445,Apple Inc.,Cupertino CA US
+MA-L,60FACD,Apple Inc.,Cupertino CA US
+MA-L,60FB42,Apple Inc.,Cupertino CA US
+MA-L,60FEC5,Apple Inc.,Cupertino CA US
+MA-L,64200C,Apple Inc.,Cupertino CA US
+MA-L,6476BA,Apple Inc.,Cupertino CA US
+MA-L,649ABE,Apple Inc.,Cupertino CA US
+MA-L,64A3CB,Apple Inc.,Cupertino CA US
+MA-L,64A5C3,Apple Inc.,Cupertino CA US
+MA-L,64B9E8,Apple Inc.,Cupertino CA US
+MA-L,64E682,Apple Inc.,Cupertino CA US
+MA-L,680927,Apple Inc.,Cupertino CA US
+MA-L,685B35,Apple Inc.,Cupertino CA US
+MA-L,68644B,Apple Inc.,Cupertino CA US
+MA-L,68967B,Apple Inc.,Cupertino CA US
+MA-L,689C70,Apple Inc.,Cupertino CA US
+MA-L,68A86D,Apple Inc.,Cupertino CA US
+MA-L,68AE20,Apple Inc.,Cupertino CA US
+MA-L,68D93C,Apple Inc.,Cupertino CA US
+MA-L,68EF43,Apple Inc.,Cupertino CA US
+MA-L,68FB7E,Apple Inc.,Cupertino CA US
+MA-L,6C19C0,Apple Inc.,Cupertino CA US
+MA-L,6C3E6D,Apple Inc.,Cupertino CA US
+MA-L,6C4008,Apple Inc.,Cupertino CA US
+MA-L,6C709F,Apple Inc.,Cupertino CA US
+MA-L,6C72E7,Apple Inc.,Cupertino CA US
+MA-L,6C8DC1,Apple Inc.,Cupertino CA US
+MA-L,6C94F8,Apple Inc.,Cupertino CA US
+MA-L,6C96CF,Apple Inc.,Cupertino CA US
+MA-L,6CAB31,Apple Inc.,Cupertino CA US
+MA-L,701124,Apple Inc.,Cupertino CA US
+MA-L,7014A6,Apple Inc.,Cupertino CA US
+MA-L,703EAC,Apple Inc.,Cupertino CA US
+MA-L,70480F,Apple Inc.,Cupertino CA US
+MA-L,705681,Apple Inc.,Cupertino CA US
+MA-L,7073CB,Apple Inc.,Cupertino CA US
+MA-L,70DEE2,Apple Inc.,Cupertino CA US
+MA-L,70E72C,Apple Inc.,Cupertino CA US
+MA-L,70ECE4,Apple Inc.,Cupertino CA US
+MA-L,741BB2,Apple Inc.,Cupertino CA US
+MA-L,748114,Apple Inc.,Cupertino CA US
+MA-L,74E1B6,Apple Inc.,Cupertino CA US
+MA-L,74E2F5,Apple Inc.,Cupertino CA US
+MA-L,783A84,Apple Inc.,Cupertino CA US
+MA-L,784F43,Apple Inc.,Cupertino CA US
+MA-L,7867D7,Apple Inc.,Cupertino CA US
+MA-L,787E61,Apple Inc.,Cupertino CA US
+MA-L,78886D,Apple Inc.,Cupertino CA US
+MA-L,789F70,Apple Inc.,Cupertino CA US
+MA-L,78A3E4,Apple Inc.,Cupertino CA US
+MA-L,78CA39,Apple Inc.,Cupertino CA US
+MA-L,78D75F,Apple Inc.,Cupertino CA US
+MA-L,78FD94,Apple Inc.,Cupertino CA US
+MA-L,7C04D0,Apple Inc.,Cupertino CA US
+MA-L,7C11BE,Apple Inc.,Cupertino CA US
+MA-L,7C6D62,Apple Inc.,Cupertino CA US
+MA-L,7C6DF8,Apple Inc.,Cupertino CA US
+MA-L,7CC3A1,Apple Inc.,Cupertino CA US
+MA-L,7CC537,Apple Inc.,Cupertino CA US
+MA-L,7CD1C3,Apple Inc.,Cupertino CA US
+MA-L,7CF05F,Apple Inc.,Cupertino CA US
+MA-L,80006E,Apple Inc.,Cupertino CA US
+MA-L,804971,Apple Inc.,Cupertino CA US
+MA-L,80929F,Apple Inc.,Cupertino CA US
+MA-L,80B03D,Apple Inc.,Cupertino CA US
+MA-L,80BE05,Apple Inc.,Cupertino CA US
+MA-L,80D605,Apple Inc.,Cupertino CA US
+MA-L,80E650,Apple Inc.,Cupertino CA US
+MA-L,80EA96,Apple Inc.,Cupertino CA US
+MA-L,80ED2C,Apple Inc.,Cupertino CA US
+MA-L,842999,Apple Inc.,Cupertino CA US
+MA-L,84788B,Apple Inc.,Cupertino CA US
+MA-L,848506,Apple Inc.,Cupertino CA US
+MA-L,8489AD,Apple Inc.,Cupertino CA US
+MA-L,848E0C,Apple Inc.,Cupertino CA US
+MA-L,84A134,Apple Inc.,Cupertino CA US
+MA-L,84B153,Apple Inc.,Cupertino CA US
+MA-L,84FCAC,Apple Inc.,Cupertino CA US
+MA-L,84FCFE,Apple Inc.,Cupertino CA US
+MA-L,881FA1,Apple Inc.,Cupertino CA US
+MA-L,885395,Apple Inc.,Cupertino CA US
+MA-L,8863DF,Apple Inc.,Cupertino CA US
+MA-L,88C663,Apple Inc.,Cupertino CA US
+MA-L,88CB87,Apple Inc.,Cupertino CA US
+MA-L,88E87F,Apple Inc.,Cupertino CA US
+MA-L,8C006D,Apple Inc.,Cupertino CA US
+MA-L,8C2937,Apple Inc.,Cupertino CA US
+MA-L,8C2DAA,Apple Inc.,Cupertino CA US
+MA-L,8C5877,Apple Inc.,Cupertino CA US
+MA-L,8C7B9D,Apple Inc.,Cupertino CA US
+MA-L,8C7C92,Apple Inc.,Cupertino CA US
+MA-L,8CFA61,Apple Inc.,Cupertino CA US
+MA-L,9027E4,Apple Inc.,Cupertino CA US
+MA-L,903C92,Apple Inc.,Cupertino CA US
+MA-L,9060F1,Apple Inc.,Cupertino CA US
+MA-L,907240,Apple Inc.,Cupertino CA US
+MA-L,908D6C,Apple Inc.,Cupertino CA US
+MA-L,90B0ED,Apple Inc.,Cupertino CA US
+MA-L,90B21F,Apple Inc.,Cupertino CA US
+MA-L,90B931,Apple Inc.,Cupertino CA US
+MA-L,90FD61,Apple Inc.,Cupertino CA US
+MA-L,949426,Apple Inc.,Cupertino CA US
+MA-L,94BF2D,Apple Inc.,Cupertino CA US
+MA-L,94E96A,Apple Inc.,Cupertino CA US
+MA-L,94F6A3,Apple Inc.,Cupertino CA US
+MA-L,9801A7,Apple Inc.,Cupertino CA US
+MA-L,9803D8,Apple Inc.,Cupertino CA US
+MA-L,9810E8,Apple Inc.,Cupertino CA US
+MA-L,985AEB,Apple Inc.,Cupertino CA US
+MA-L,98B8E3,Apple Inc.,Cupertino CA US
+MA-L,98CA33,Apple Inc.,Cupertino CA US
+MA-L,98D6BB,Apple Inc.,Cupertino CA US
+MA-L,98E0D9,Apple Inc.,Cupertino CA US
+MA-L,98F0AB,Apple Inc.,Cupertino CA US
+MA-L,98FE94,Apple Inc.,Cupertino CA US
+MA-L,9C04EB,Apple Inc.,Cupertino CA US
+MA-L,9C207B,Apple Inc.,Cupertino CA US
+MA-L,9C293F,Apple Inc.,Cupertino CA US
+MA-L,9C35EB,Apple Inc.,Cupertino CA US
+MA-L,9C4FDA,Apple Inc.,Cupertino CA US
+MA-L,9C84BF,Apple Inc.,Cupertino CA US
+MA-L,9CF387,Apple Inc.,Cupertino CA US
+MA-L,9CFC01,Apple Inc.,Cupertino CA US
+MA-L,A01828,Apple Inc.,Cupertino CA US
+MA-L,A03BE3,Apple Inc.,Cupertino CA US
+MA-L,A04EA7,Apple Inc.,Cupertino CA US
+MA-L,A056F3,Apple Inc.,Cupertino CA US
+MA-L,A0999B,Apple Inc.,Cupertino CA US
+MA-L,A0D795,Apple Inc.,Cupertino CA US
+MA-L,A0EDCD,Apple Inc.,Cupertino CA US
+MA-L,A43135,Apple Inc.,Cupertino CA US
+MA-L,A46706,Apple Inc.,Cupertino CA US
+MA-L,A4B197,Apple Inc.,Cupertino CA US
+MA-L,A4C361,Apple Inc.,Cupertino CA US
+MA-L,A4D18C,Apple Inc.,Cupertino CA US
+MA-L,A4D1D2,Apple Inc.,Cupertino CA US
+MA-L,A4E975,Apple Inc.,Cupertino CA US
+MA-L,A82066,Apple Inc.,Cupertino CA US
+MA-L,A85B78,Apple Inc.,Cupertino CA US
+MA-L,A860B6,Apple Inc.,Cupertino CA US
+MA-L,A8667F,Apple Inc.,Cupertino CA US
+MA-L,A886DD,Apple Inc.,Cupertino CA US
+MA-L,A88808,Apple Inc.,Cupertino CA US
+MA-L,A88E24,Apple Inc.,Cupertino CA US
+MA-L,A8968A,Apple Inc.,Cupertino CA US
+MA-L,A8BB50,Apple Inc.,Cupertino CA US
+MA-L,A8FAD8,Apple Inc.,Cupertino CA US
+MA-L,AC293A,Apple Inc.,Cupertino CA US
+MA-L,AC3C0B,Apple Inc.,Cupertino CA US
+MA-L,AC61EA,Apple Inc.,Cupertino CA US
+MA-L,AC7F3E,Apple Inc.,Cupertino CA US
+MA-L,AC87A3,Apple Inc.,Cupertino CA US
+MA-L,ACBC32,Apple Inc.,Cupertino CA US
+MA-L,ACCF5C,Apple Inc.,Cupertino CA US
+MA-L,ACFDCE,Apple Inc.,Cupertino CA US
+MA-L,B03495,Apple Inc.,Cupertino CA US
+MA-L,B065BD,Apple Inc.,Cupertino CA US
+MA-L,B0702D,Apple Inc.,Cupertino CA US
+MA-L,B09FBA,Apple Inc.,Cupertino CA US
+MA-L,B418D1,Apple Inc.,Cupertino CA US
+MA-L,B48B19,Apple Inc.,Cupertino CA US
+MA-L,B4F0AB,Apple Inc.,Cupertino CA US
+MA-L,B4F61C,Apple Inc.,Cupertino CA US
+MA-L,B8098A,Apple Inc.,Cupertino CA US
+MA-L,B817C2,Apple Inc.,Cupertino CA US
+MA-L,B841A4,Apple Inc.,Cupertino CA US
+MA-L,B844D9,Apple Inc.,Cupertino CA US
+MA-L,B853AC,Apple Inc.,Cupertino CA US
+MA-L,B8634D,Apple Inc.,Cupertino CA US
+MA-L,B8782E,Apple Inc.,Cupertino CA US
+MA-L,B88D12,Apple Inc.,Cupertino CA US
+MA-L,B8C75D,Apple Inc.,Cupertino CA US
+MA-L,B8F6B1,Apple Inc.,Cupertino CA US
+MA-L,B8FF61,Apple Inc.,Cupertino CA US
+MA-L,BC3BAF,Apple Inc.,Cupertino CA US
+MA-L,BC4CC4,Apple Inc.,Cupertino CA US
+MA-L,BC52B7,Apple Inc.,Cupertino CA US
+MA-L,BC6778,Apple Inc.,Cupertino CA US
+MA-L,BC926B,Apple Inc.,Cupertino CA US
+MA-L,BC9FEF,Apple Inc.,Cupertino CA US
+MA-L,C01ADA,Apple Inc.,Cupertino CA US
+MA-L,C06394,Apple Inc.,Cupertino CA US
+MA-L,C0847A,Apple Inc.,Cupertino CA US
+MA-L,C09F42,Apple Inc.,Cupertino CA US
+MA-L,C0CC87,Apple Inc.,Cupertino CA US
+MA-L,C0CECD,Apple Inc.,Cupertino CA US
+MA-L,C0D012,Apple Inc.,Cupertino CA US
+MA-L,C0F2FB,Apple Inc.,Cupertino CA US
+MA-L,C42C03,Apple Inc.,Cupertino CA US
+MA-L,C81EE7,Apple Inc.,Cupertino CA US
+MA-L,C8334B,Apple Inc.,Cupertino CA US
+MA-L,C869CD,Apple Inc.,Cupertino CA US
+MA-L,C86F1D,Apple Inc.,Cupertino CA US
+MA-L,C8B5B7,Apple Inc.,Cupertino CA US
+MA-L,C8BCC8,Apple Inc.,Cupertino CA US
+MA-L,C8D083,Apple Inc.,Cupertino CA US
+MA-L,C8E0EB,Apple Inc.,Cupertino CA US
+MA-L,C8F650,Apple Inc.,Cupertino CA US
+MA-L,CC088D,Apple Inc.,Cupertino CA US
+MA-L,CC08E0,Apple Inc.,Cupertino CA US
+MA-L,CC20E8,Apple Inc.,Cupertino CA US
+MA-L,CC25EF,Apple Inc.,Cupertino CA US
+MA-L,CC29F5,Apple Inc.,Cupertino CA US
+MA-L,CC4463,Apple Inc.,Cupertino CA US
+MA-L,CC785F,Apple Inc.,Cupertino CA US
+MA-L,D0034B,Apple Inc.,Cupertino CA US
+MA-L,D02598,Apple Inc.,Cupertino CA US
+MA-L,D04F7E,Apple Inc.,Cupertino CA US
+MA-L,D0817A,Apple Inc.,Cupertino CA US
+MA-L,D0A637,Apple Inc.,Cupertino CA US
+MA-L,D0C5F3,Apple Inc.,Cupertino CA US
+MA-L,D0E140,Apple Inc.,Cupertino CA US
+MA-L,D49A20,Apple Inc.,Cupertino CA US
+MA-L,D4A33D,Apple Inc.,Cupertino CA US
+MA-L,D4DC3D,Apple Inc.,Cupertino CA US
+MA-L,D4F46F,Apple Inc.,Cupertino CA US
+MA-L,D8004D,Apple Inc.,Cupertino CA US
+MA-L,D81D72,Apple Inc.,Cupertino CA US
+MA-L,D83062,Apple Inc.,Cupertino CA US
+MA-L,D89695,Apple Inc.,Cupertino CA US
+MA-L,D89E3F,Apple Inc.,Cupertino CA US
+MA-L,D8A25E,Apple Inc.,Cupertino CA US
+MA-L,D8CF9C,Apple Inc.,Cupertino CA US
+MA-L,DC2B2A,Apple Inc.,Cupertino CA US
+MA-L,DC2B61,Apple Inc.,Cupertino CA US
+MA-L,DC3714,Apple Inc.,Cupertino CA US
+MA-L,DC415F,Apple Inc.,Cupertino CA US
+MA-L,DC56E7,Apple Inc.,Cupertino CA US
+MA-L,DC86D8,Apple Inc.,Cupertino CA US
+MA-L,DC9B9C,Apple Inc.,Cupertino CA US
+MA-L,DCA4CA,Apple Inc.,Cupertino CA US
+MA-L,DCA904,Apple Inc.,Cupertino CA US
+MA-L,E05F45,Apple Inc.,Cupertino CA US
+MA-L,E06678,Apple Inc.,Cupertino CA US
+MA-L,E0B52D,Apple Inc.,Cupertino CA US
+MA-L,E0B9BA,Apple Inc.,Cupertino CA US
+MA-L,E0C767,Apple Inc.,Cupertino CA US
+MA-L,E0C97A,Apple Inc.,Cupertino CA US
+MA-L,E0F5C6,Apple Inc.,Cupertino CA US
+MA-L,E0F847,Apple Inc.,Cupertino CA US
+MA-L,E425E7,Apple Inc.,Cupertino CA US
+MA-L,E48B7F,Apple Inc.,Cupertino CA US
+MA-L,E498D6,Apple Inc.,Cupertino CA US
+MA-L,E49A79,Apple Inc.,Cupertino CA US
+MA-L,E4C63D,Apple Inc.,Cupertino CA US
+MA-L,E4CE8F,Apple Inc.,Cupertino CA US
+MA-L,E8040B,Apple Inc.,Cupertino CA US
+MA-L,E80688,Apple Inc.,Cupertino CA US
+MA-L,E8802E,Apple Inc.,Cupertino CA US
+MA-L,E88D28,Apple Inc.,Cupertino CA US
+MA-L,EC3586,Apple Inc.,Cupertino CA US
+MA-L,EC852F,Apple Inc.,Cupertino CA US
+MA-L,F02475,Apple Inc.,Cupertino CA US
+MA-L,F099BF,Apple Inc.,Cupertino CA US
+MA-L,F0B479,Apple Inc.,Cupertino CA US
+MA-L,F0CBE1,Apple Inc.,Cupertino CA US
+MA-L,F0D1A9,Apple Inc.,Cupertino CA US
+MA-L,F0DCE2,Apple Inc.,Cupertino CA US
+MA-L,F0F61C,Apple Inc.,Cupertino CA US
+MA-L,F40F24,Apple Inc.,Cupertino CA US
+MA-L,F41BA1,Apple Inc.,Cupertino CA US
+MA-L,F437B7,Apple Inc.,Cupertino CA US
+MA-L,F45C89,Apple Inc.,Cupertino CA US
+MA-L,F4F15A,Apple Inc.,Cupertino CA US
+MA-L,F4F951,Apple Inc.,Cupertino CA US
+MA-L,F81EDF,Apple Inc.,Cupertino CA US
+MA-L,F82793,Apple Inc.,Cupertino CA US
+MA-L,F895EA,Apple Inc.,Cupertino CA US
+MA-L,FC253F,Apple Inc.,Cupertino CA US
+MA-L,FCE998,Apple Inc.,Cupertino CA US

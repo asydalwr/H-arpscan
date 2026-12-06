@@ -1,0 +1,82 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:sys="clr-namespace:System;assembly=mscorlib">
+    <sys:String x:Key="AppTitle">H-arpscan</sys:String>
+    <sys:String x:Key="AppSubtitle">Authorized Layer-2 ARP Network Scanner</sys:String>
+
+    <sys:String x:Key="NavScanner">Scanner &amp; Dashboard</sys:String>
+    <sys:String x:Key="NavAdapters">Network Adapters</sys:String>
+    <sys:String x:Key="NavHistory">Scan History &amp; Diff</sys:String>
+    <sys:String x:Key="NavOuiExport">OUI Database &amp; Export</sys:String>
+    <sys:String x:Key="NavDiagnostics">Diagnostics &amp; Settings</sys:String>
+    <sys:String x:Key="NavAbout">About &amp; Developer</sys:String>
+
+    <sys:String x:Key="KpiDevices">Discovered Devices</sys:String>
+    <sys:String x:Key="KpiScannedIps">Scanned IPs</sys:String>
+    <sys:String x:Key="KpiLocalIp">Local IPv4</sys:String>
+    <sys:String x:Key="KpiSubnetMask">Subnet Mask</sys:String>
+    <sys:String x:Key="KpiGateway">Default Gateway</sys:String>
+    <sys:String x:Key="KpiAdapter">Active Adapter</sys:String>
+    <sys:String x:Key="KpiNpcap">Npcap Status</sys:String>
+    <sys:String x:Key="KpiPrivilege">Privileges</sys:String>
+    <sys:String x:Key="KpiLastScan">Last Scan</sys:String>
+    <sys:String x:Key="KpiDuration">Duration</sys:String>
+
+    <sys:String x:Key="LblAdapter">Network Adapter</sys:String>
+    <sys:String x:Key="LblRefreshAdapters">Refresh</sys:String>
+    <sys:String x:Key="LblScopeMode">Scan Scope</sys:String>
+    <sys:String x:Key="ScopeAuto">Auto Local Subnet</sys:String>
+    <sys:String x:Key="ScopeCidr">Manual CIDR</sys:String>
+    <sys:String x:Key="ScopeRange">IP Range</sys:String>
+    <sys:String x:Key="ScopeSingle">Single IPv4</sys:String>
+    <sys:String x:Key="LblTargetCidr">CIDR / IP</sys:String>
+    <sys:String x:Key="LblStartIp">Start IP</sys:String>
+    <sys:String x:Key="LblEndIp">End IP</sys:String>
+    <sys:String x:Key="LblTimeoutMs">Timeout (ms)</sys:String>
+    <sys:String x:Key="LblRetries">Retries</sys:String>
+    <sys:String x:Key="LblRatePps">Rate (pkt/s)</sys:String>
+    <sys:String x:Key="LblReverseDns">Resolve Hostnames (Reverse DNS)</sys:String>
+    <sys:String x:Key="LblPresetQuick">Quick Scan</sys:String>
+    <sys:String x:Key="LblPresetDetailed">Detailed Scan</sys:String>
+
+    <sys:String x:Key="BtnStartScan">Start Scan</sys:String>
+    <sys:String x:Key="BtnPause">Pause</sys:String>
+    <sys:String x:Key="BtnResume">Resume</sys:String>
+    <sys:String x:Key="BtnCancel">Cancel</sys:String>
+    <sys:String x:Key="BtnExportCsv">Export CSV</sys:String>
+    <sys:String x:Key="BtnExportJson">Export JSON</sys:String>
+    <sys:String x:Key="BtnExportHtml">Export HTML</sys:String>
+    <sys:String x:Key="BtnCopyAll">Copy Results</sys:String>
+    <sys:String x:Key="BtnDetails">Device Details</sys:String>
+
+    <sys:String x:Key="LblSearchFilter">Search IP, MAC, Vendor, Hostname...</sys:String>
+    <sys:String x:Key="FilterAll">All</sys:String>
+    <sys:String x:Key="FilterConflicts">Conflicts Only</sys:String>
+    <sys:String x:Key="FilterNew">New Devices</sys:String>
+
+    <sys:String x:Key="ColIp">IP Address</sys:String>
+    <sys:String x:Key="ColMac">MAC Address</sys:String>
+    <sys:String x:Key="ColVendor">Vendor</sys:String>
+    <sys:String x:Key="ColHostname">Hostname</sys:String>
+    <sys:String x:Key="ColRtt">Response Time</sys:String>
+    <sys:String x:Key="ColInterface">Interface</sys:String>
+    <sys:String x:Key="ColFirstSeen">First Seen</sys:String>
+    <sys:String x:Key="ColLastSeen">Last Seen</sys:String>
+    <sys:String x:Key="ColStatus">Status</sys:String>
+    <sys:String x:Key="ColNotes">Notes</sys:String>
+
+    <sys:String x:Key="CtxCopyIp">Copy IP Address</sys:String>
+    <sys:String x:Key="CtxCopyMac">Copy MAC Address</sys:String>
+    <sys:String x:Key="CtxCopyRow">Copy Full Row</sys:String>
+    <sys:String x:Key="CtxViewDetails">View Device Details</sys:String>
+
+    <sys:String x:Key="LblTheme">Theme</sys:String>
+    <sys:String x:Key="LblLanguage">Language</sys:String>
+    <sys:String x:Key="BtnElevate">Restart as Administrator</sys:String>
+    <sys:String x:Key="BtnDownloadNpcap">Open Npcap Download</sys:String>
+    <sys:String x:Key="BtnUpdateOui">Update OUI from IEEE</sys:String>
+    <sys:String x:Key="BtnImportOui">Import Local OUI File</sys:String>
+    <sys:String x:Key="BtnBackupSettings">Backup Settings</sys:String>
+    <sys:String x:Key="BtnRestoreSettings">Restore Settings</sys:String>
+    <sys:String x:Key="BtnSaveProfile">Save Profile</sys:String>
+</ResourceDictionary>

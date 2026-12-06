@@ -1,0 +1,82 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:sys="clr-namespace:System;assembly=mscorlib">
+    <sys:String x:Key="AppTitle">H-arpscan</sys:String>
+    <sys:String x:Key="AppSubtitle">ماسح شبكات محلي احترافي عبر ARP الحقيقي</sys:String>
+
+    <sys:String x:Key="NavScanner">الماسح ولوحة المعلومات</sys:String>
+    <sys:String x:Key="NavAdapters">بطاقات الشبكة</sys:String>
+    <sys:String x:Key="NavHistory">السجل والمقارنة</sys:String>
+    <sys:String x:Key="NavOuiExport">قاعدة OUI والتصدير</sys:String>
+    <sys:String x:Key="NavDiagnostics">التشخيص والإعدادات</sys:String>
+    <sys:String x:Key="NavAbout">حول الأداة والمطور</sys:String>
+
+    <sys:String x:Key="KpiDevices">الأجهزة المكتشفة</sys:String>
+    <sys:String x:Key="KpiScannedIps">العناوين المفحوصة</sys:String>
+    <sys:String x:Key="KpiLocalIp">IP المحلي</sys:String>
+    <sys:String x:Key="KpiSubnetMask">قناع الشبكة</sys:String>
+    <sys:String x:Key="KpiGateway">البوابة (Gateway)</sys:String>
+    <sys:String x:Key="KpiAdapter">البطاقة النشطة</sys:String>
+    <sys:String x:Key="KpiNpcap">حالة Npcap</sys:String>
+    <sys:String x:Key="KpiPrivilege">الصلاحيات</sys:String>
+    <sys:String x:Key="KpiLastScan">آخر فحص</sys:String>
+    <sys:String x:Key="KpiDuration">مدة الفحص</sys:String>
+
+    <sys:String x:Key="LblAdapter">بطاقة الشبكة</sys:String>
+    <sys:String x:Key="LblRefreshAdapters">تحديث</sys:String>
+    <sys:String x:Key="LblScopeMode">نطاق الفحص</sys:String>
+    <sys:String x:Key="ScopeAuto">تلقائي (الشبكة المحلية)</sys:String>
+    <sys:String x:Key="ScopeCidr">CIDR يدوي</sys:String>
+    <sys:String x:Key="ScopeRange">مدى عناوين IP</sys:String>
+    <sys:String x:Key="ScopeSingle">عنوان IPv4 واحد</sys:String>
+    <sys:String x:Key="LblTargetCidr">CIDR / IP</sys:String>
+    <sys:String x:Key="LblStartIp">من IP</sys:String>
+    <sys:String x:Key="LblEndIp">إلى IP</sys:String>
+    <sys:String x:Key="LblTimeoutMs">المهلة (ms)</sys:String>
+    <sys:String x:Key="LblRetries">المحاولات</sys:String>
+    <sys:String x:Key="LblRatePps">السرعة (حزمة/ث)</sys:String>
+    <sys:String x:Key="LblReverseDns">استخراج أسماء الأجهزة (Reverse DNS)</sys:String>
+    <sys:String x:Key="LblPresetQuick">فحص سريع</sys:String>
+    <sys:String x:Key="LblPresetDetailed">فحص تفصيلي</sys:String>
+
+    <sys:String x:Key="BtnStartScan">بدء الفحص</sys:String>
+    <sys:String x:Key="BtnPause">إيقاف مؤقت</sys:String>
+    <sys:String x:Key="BtnResume">استئناف</sys:String>
+    <sys:String x:Key="BtnCancel">إلغاء</sys:String>
+    <sys:String x:Key="BtnExportCsv">تصدير CSV</sys:String>
+    <sys:String x:Key="BtnExportJson">تصدير JSON</sys:String>
+    <sys:String x:Key="BtnExportHtml">تقرير HTML</sys:String>
+    <sys:String x:Key="BtnCopyAll">نسخ النتائج</sys:String>
+    <sys:String x:Key="BtnDetails">تفاصيل الجهاز</sys:String>
+
+    <sys:String x:Key="LblSearchFilter">بحث فوري (IP، MAC، الشركة، الاسم)...</sys:String>
+    <sys:String x:Key="FilterAll">الكل</sys:String>
+    <sys:String x:Key="FilterConflicts">التعارضات فقط</sys:String>
+    <sys:String x:Key="FilterNew">الأجهزة الجديدة</sys:String>
+
+    <sys:String x:Key="ColIp">عنوان IP</sys:String>
+    <sys:String x:Key="ColMac">عنوان MAC</sys:String>
+    <sys:String x:Key="ColVendor">الشركة المصنعة</sys:String>
+    <sys:String x:Key="ColHostname">اسم الجهاز</sys:String>
+    <sys:String x:Key="ColRtt">زمن الاستجابة</sys:String>
+    <sys:String x:Key="ColInterface">البطاقة</sys:String>
+    <sys:String x:Key="ColFirstSeen">أول ظهور</sys:String>
+    <sys:String x:Key="ColLastSeen">آخر ظهور</sys:String>
+    <sys:String x:Key="ColStatus">الحالة</sys:String>
+    <sys:String x:Key="ColNotes">ملاحظات</sys:String>
+
+    <sys:String x:Key="CtxCopyIp">نسخ عنوان IP</sys:String>
+    <sys:String x:Key="CtxCopyMac">نسخ عنوان MAC</sys:String>
+    <sys:String x:Key="CtxCopyRow">نسخ الصف كاملًا</sys:String>
+    <sys:String x:Key="CtxViewDetails">عرض تفاصيل الجهاز</sys:String>
+
+    <sys:String x:Key="LblTheme">المظهر</sys:String>
+    <sys:String x:Key="LblLanguage">اللغة</sys:String>
+    <sys:String x:Key="BtnElevate">إعادة التشغيل كمسؤول</sys:String>
+    <sys:String x:Key="BtnDownloadNpcap">صفحة تنزيل Npcap</sys:String>
+    <sys:String x:Key="BtnUpdateOui">تحديث OUI من IEEE</sys:String>
+    <sys:String x:Key="BtnImportOui">استيراد ملف OUI محلي</sys:String>
+    <sys:String x:Key="BtnBackupSettings">نسخ احتياطي للإعدادات</sys:String>
+    <sys:String x:Key="BtnRestoreSettings">استعادة الإعدادات</sys:String>
+    <sys:String x:Key="BtnSaveProfile">حفظ الإعدادات المفضلة</sys:String>
+</ResourceDictionary>

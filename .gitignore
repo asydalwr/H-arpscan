@@ -1,0 +1,10 @@
+bin/
+obj/
+dist/
+src/HArpscan.Setup/payload.zip
+.vs/
+*.user
+*.suo
+*.db
+*.log
+TestResults/

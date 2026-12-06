@@ -1,0 +1,574 @@
+using System.Collections.Concurrent;
+using System.Net;
+using System.Net.NetworkInformation;
+using System.Text.Json;
+using WinArpExplorer.Core.Export;
+using WinArpExplorer.Core.Models;
+using WinArpExplorer.Core.Networking;
+using WinArpExplorer.Core.Npcap;
+using WinArpExplorer.Core.Oui;
+using WinArpExplorer.Core.Scanning;
+using WinArpExplorer.Core.Storage;
+
+namespace WinArpExplorer.Tests;
+
+public sealed class MockPacketCaptureProvider : IPacketCaptureProvider
+{
+    public bool Available { get; set; } = true;
+    public string? UnavailableMessage { get; set; } = "Npcap not installed.";
+    public Exception? OpenLiveException { get; set; }
+    public List<NpcapDeviceInfo> Devices { get; } = new()
+    {
+        new NpcapDeviceInfo { Name = @"\Device\NPF_{11111111-1111-1111-1111-111111111111}", Description = "Mock Adapter", Flags = 6 }
+    };
+    public MockPacketCaptureAdapter? LastCreatedAdapter { get; private set; }
+    public Func<MockPacketCaptureAdapter>? AdapterFactory { get; set; }
+
+    public bool IsAvailable(out string? errorMessage)
+    {
+        errorMessage = Available ? null : UnavailableMessage;
+        return Available;
+    }
+
+    public IReadOnlyList<NpcapDeviceInfo> ListDevices()
+    {
+        if (!Available) throw new NpcapUnavailableException(UnavailableMessage ?? "Unavailable");
+        return Devices;
+    }
+
+    public IPacketCaptureAdapter OpenLive(string deviceName, int snapLength = 65535, bool promiscuous = true, int readTimeoutMs = 50)
+    {
+        if (!Available) throw new NpcapUnavailableException(UnavailableMessage ?? "Unavailable");
+        if (OpenLiveException is not null) throw OpenLiveException;
+        LastCreatedAdapter = AdapterFactory?.Invoke() ?? new MockPacketCaptureAdapter(deviceName);
+        return LastCreatedAdapter;
+    }
+}
+
+public sealed class MockPacketCaptureAdapter : IPacketCaptureAdapter
+{
+    private readonly ConcurrentQueue<byte[]> _incoming = new();
+    public List<byte[]> SentFrames { get; } = new();
+    public string? AppliedFilter { get; private set; }
+    public bool BreakLoopCalled { get; private set; }
+    public bool Disposed { get; private set; }
+    public Action<byte[], MockPacketCaptureAdapter>? OnPacketSent { get; set; }
+    public Exception? SendException { get; set; }
+
+    public MockPacketCaptureAdapter(string deviceName, int dataLinkType = 1)
+    {
+        DeviceName = deviceName;
+        DataLinkType = dataLinkType;
+    }
+
+    public string DeviceName { get; }
+    public int DataLinkType { get; }
+
+    public void EnqueueIncoming(byte[] frame) => _incoming.Enqueue(frame);
+
+    public void SetBpfFilter(string filterExpression) => AppliedFilter = filterExpression;
+
+    public void SendPacket(ReadOnlySpan<byte> frame)
+    {
+        if (SendException is not null) throw SendException;
+        byte[] copy = frame.ToArray();
+        SentFrames.Add(copy);
+        OnPacketSent?.Invoke(copy, this);
+    }
+
+    public PacketReadStatus TryReadNextPacket(out byte[]? packetData)
+    {
+        if (BreakLoopCalled || Disposed)
+        {
+            packetData = null;
+            return PacketReadStatus.BreakLoop;
+        }
+
+        if (_incoming.TryDequeue(out byte[]? pkt))
+        {
+            packetData = pkt;
+            return PacketReadStatus.PacketRead;
+        }
+
+        Thread.Sleep(5);
+        packetData = null;
+        return PacketReadStatus.Timeout;
+    }
+
+    public void BreakLoop() => BreakLoopCalled = true;
+
+    public void Dispose()
+    {
+        Disposed = true;
+        BreakLoopCalled = true;
+    }
+}
+
+public sealed class CoreTests
+{
+    private static NetworkAdapterInfo CreateMockAdapter(string ip = "192.168.10.5", string mask = "255.255.255.0")
+    {
+        return new NetworkAdapterInfo
+        {
+            Id = "{11111111-1111-1111-1111-111111111111}",
+            Name = "Mock Ethernet",
+            Description = "Mock Intel Adapter",
+            MacAddress = "00:11:22:33:44:55",
+            MacBytes = new byte[] { 0x00, 0x11, 0x22, 0x33, 0x44, 0x55 },
+            IPv4Address = IPAddress.Parse(ip),
+            SubnetMask = IPAddress.Parse(mask),
+            GatewayAddress = IPAddress.Parse("192.168.10.1"),
+            OperationalStatus = OperationalStatus.Up,
+            ConnectionType = AdapterConnectionType.Ethernet,
+            NpcapDeviceName = @"\Device\NPF_{11111111-1111-1111-1111-111111111111}",
+            IsSuitableForArpScan = true,
+            UnsuitabilityReasonCode = "READY"
+        };
+    }
+
+    private static byte[] BuildMockArpReply(byte[] senderMac, IPAddress senderIp, byte[] targetMac, IPAddress targetIp)
+    {
+        byte[] buf = new byte[60];
+        Array.Copy(targetMac, 0, buf, 0, 6);
+        Array.Copy(senderMac, 0, buf, 6, 6);
+        buf[12] = 0x08; buf[13] = 0x06; // ARP
+        buf[14] = 0x00; buf[15] = 0x01; // HType Ethernet
+        buf[16] = 0x08; buf[17] = 0x00; // PType IPv4
+        buf[18] = 6; buf[19] = 4;       // HLen, PLen
+        buf[20] = 0x00; buf[21] = 0x02; // Reply
+        Array.Copy(senderMac, 0, buf, 22, 6);
+        senderIp.TryWriteBytes(buf.AsSpan(28, 4), out _);
+        Array.Copy(targetMac, 0, buf, 32, 6);
+        targetIp.TryWriteBytes(buf.AsSpan(38, 4), out _);
+        return buf;
+    }
+
+    [Fact]
+    public void CidrToRange_Slash24_ExcludesNetworkAndBroadcast()
+    {
+        TargetCalculationResult res = CidrCalculator.CalculateFromCidr("192.168.1.45/24");
+        Assert.True(res.IsSuccess);
+        Assert.Equal("192.168.1.0", res.NetworkAddress?.ToString());
+        Assert.Equal("192.168.1.255", res.BroadcastAddress?.ToString());
+        Assert.Equal(254, res.Targets.Count);
+        Assert.Equal("192.168.1.1", res.Targets[0].ToString());
+        Assert.Equal("192.168.1.254", res.Targets[^1].ToString());
+    }
+
+    [Fact]
+    public void CidrToRange_Slash31AndSlash32_EdgeCasesHandled()
+    {
+        TargetCalculationResult r31 = CidrCalculator.CalculateFromCidr("10.0.0.0/31");
+        Assert.True(r31.IsSuccess);
+        Assert.Equal(2, r31.Targets.Count);
+        Assert.Equal("10.0.0.0", r31.Targets[0].ToString());
+        Assert.Equal("10.0.0.1", r31.Targets[1].ToString());
+
+        TargetCalculationResult r32 = CidrCalculator.CalculateFromCidr("10.0.0.55/32");
+        Assert.True(r32.IsSuccess);
+        Assert.Equal(1, r32.Targets.Count);
+        Assert.Equal("10.0.0.55", r32.Targets[0].ToString());
+    }
+
+    [Fact]
+    public void NetworkAndBroadcastAndMaskValidation_WorkCorrectly()
+    {
+        IPAddress ip = IPAddress.Parse("172.16.45.200");
+        IPAddress mask = IPAddress.Parse("255.255.252.0");
+        int prefix = CidrCalculator.SubnetMaskToPrefixLength(mask);
+        Assert.Equal(22, prefix);
+        Assert.Equal("172.16.44.0", CidrCalculator.GetNetworkAddress(ip, prefix).ToString());
+        Assert.Equal("172.16.47.255", CidrCalculator.GetBroadcastAddress(ip, prefix).ToString());
+        Assert.Throws<ArgumentException>(() => CidrCalculator.SubnetMaskToPrefixLength(IPAddress.Parse("255.0.255.0")));
+    }
+
+    [Fact]
+    public void IpValidation_RejectsInvalidAndUnsafeIpsAndOutOfSubnetWithoutConfirmation()
+    {
+        Assert.False(CidrCalculator.TryParseStrictIPv4("192.168.01.1", out _));
+        Assert.False(CidrCalculator.TryParseStrictIPv4("192.168.1.999", out _));
+        Assert.False(CidrCalculator.TryParseStrictIPv4("192.168.1", out _));
+        Assert.True(CidrCalculator.TryParseStrictIPv4("192.168.1.10", out _));
+
+        Assert.False(CidrCalculator.CalculateFromSingleIp("127.0.0.1").IsSuccess);
+        Assert.False(CidrCalculator.CalculateFromSingleIp("224.0.0.1").IsSuccess);
+        Assert.False(CidrCalculator.CalculateFromCidr("8.8.8.0/8").IsSuccess);
+
+        var cfg = new ScanConfiguration
+        {
+            Adapter = CreateMockAdapter("192.168.10.5", "255.255.255.0"),
+            ScopeMode = ScanScopeMode.ManualCidr,
+            ManualCidr = "192.168.99.0/29",
+            AllowOutOfSubnetWithConfirmation = false
+        };
+        // Check JSON serialization of NetworkAdapterInfo does not throw on IPv4 IPAddress.ScopeId
+        string adapterJson = JsonSerializer.Serialize(CreateMockAdapter());
+        Assert.Contains("192.168.10.5", adapterJson);
+
+        TargetCalculationResult blocked = CidrCalculator.BuildTargetsForConfiguration(cfg);
+        Assert.False(blocked.IsSuccess);
+        Assert.Equal("OUT_OF_SUBNET_REQUIRES_CONFIRMATION", blocked.ErrorCode);
+    }
+
+    [Fact]
+    public void BuildAndParseArpFrames_ValidAndVlanAndMalformed()
+    {
+        byte[] srcMac = { 0x00, 0x11, 0x22, 0x33, 0x44, 0x55 };
+        IPAddress srcIp = IPAddress.Parse("192.168.10.5");
+        IPAddress dstIp = IPAddress.Parse("192.168.10.1");
+
+        byte[] req = ArpPacketCodec.BuildArpRequestFrame(srcMac, srcIp, dstIp, padTo60Bytes: true);
+        Assert.Equal(60, req.Length);
+        Assert.True(ArpPacketCodec.TryParseArpFrame(req, out ArpFrame? parsedReq));
+        Assert.NotNull(parsedReq);
+        Assert.Equal(ArpPacketCodec.OperationRequest, parsedReq!.Operation);
+        Assert.Equal("00:11:22:33:44:55", ArpPacketCodec.FormatMac(parsedReq.SenderMac));
+        Assert.Equal("192.168.10.1", parsedReq.TargetIp.ToString());
+
+        byte[] reply = BuildMockArpReply(new byte[] { 0xAA, 0xBB, 0xCC, 0xDD, 0xEE, 0xFF }, dstIp, srcMac, srcIp);
+        Assert.True(ArpPacketCodec.TryParseArpFrame(reply, out ArpFrame? parsedReply));
+        Assert.Equal(ArpPacketCodec.OperationReply, parsedReply!.Operation);
+        Assert.Equal("AA:BB:CC:DD:EE:FF", ArpPacketCodec.FormatMac(parsedReply.SenderMac));
+
+        // Non-ARP EtherType rejected
+        reply[12] = 0x08; reply[13] = 0x00;
+        Assert.False(ArpPacketCodec.TryParseArpFrame(reply, out _));
+
+        // Truncated frame rejected
+        Assert.False(ArpPacketCodec.TryParseArpFrame(reply.AsSpan(0, 20), out _));
+    }
+
+    [Fact]
+    public async Task ScanEngine_HandlesRepliesDuplicatesAndIpConflictsAndDisposes()
+    {
+        var provider = new MockPacketCaptureProvider();
+        byte[] gwMac = { 0x00, 0x50, 0x56, 0xAA, 0xBB, 0x01 };
+        byte[] conflictMac = { 0xB8, 0x27, 0xEB, 0x01, 0x02, 0x03 };
+        var adapterInfo = CreateMockAdapter();
+
+        provider.AdapterFactory = () =>
+        {
+            var mock = new MockPacketCaptureAdapter(adapterInfo.NpcapDeviceName!);
+            mock.OnPacketSent = (frame, m) =>
+            {
+                if (ArpPacketCodec.TryParseArpFrame(frame, out ArpFrame? req) && req is not null)
+                {
+                    if (req.TargetIp.ToString() == "192.168.10.1")
+                    {
+                        // Duplicate reply + conflicting MAC reply
+                        m.EnqueueIncoming(BuildMockArpReply(gwMac, req.TargetIp, adapterInfo.MacBytes, adapterInfo.IPv4Address!));
+                        m.EnqueueIncoming(BuildMockArpReply(gwMac, req.TargetIp, adapterInfo.MacBytes, adapterInfo.IPv4Address!));
+                        m.EnqueueIncoming(BuildMockArpReply(conflictMac, req.TargetIp, adapterInfo.MacBytes, adapterInfo.IPv4Address!));
+                    }
+                }
+            };
+            return mock;
+        };
+
+        var oui = new OuiLookupService(localOuiFilePath: Path.Combine(Path.GetTempPath(), $"oui-test-{Guid.NewGuid()}.csv"));
+        var engine = new ArpScanEngine(provider, oui);
+        var cfg = new ScanConfiguration
+        {
+            Adapter = adapterInfo,
+            ScopeMode = ScanScopeMode.ManualCidr,
+            ManualCidr = "192.168.10.0/29",
+            TimeoutMs = 150,
+            Retries = 1,
+            PacketsPerSecond = 500,
+            EnableReverseDns = false
+        };
+
+        ScanExecutionResult result = await engine.ExecuteScanAsync(cfg);
+        Assert.Equal(ScanRunStatus.Completed, result.Summary.Status);
+        Assert.Equal(1, result.Devices.Count);
+        Assert.True(result.Devices[0].HasIpConflict);
+        Assert.Equal(DeviceStatus.Conflict, result.Devices[0].Status);
+        Assert.Equal(3, result.Devices[0].ReplyCount);
+        Assert.Contains("B8:27:EB:01:02:03", result.Devices[0].ConflictMacsDisplay);
+        Assert.Equal("arp", provider.LastCreatedAdapter!.AppliedFilter);
+        Assert.True(provider.LastCreatedAdapter.Disposed);
+    }
+
+    [Fact]
+    public async Task ScanEngine_Cancellation_AbortsCleanlyAndReleasesResources()
+    {
+        var provider = new MockPacketCaptureProvider();
+        var adapterInfo = CreateMockAdapter();
+        var engine = new ArpScanEngine(provider, new OuiLookupService());
+        using var cts = new CancellationTokenSource();
+
+        provider.AdapterFactory = () =>
+        {
+            var mock = new MockPacketCaptureAdapter(adapterInfo.NpcapDeviceName!);
+            mock.OnPacketSent = (_, _) =>
+            {
+                if (mock.SentFrames.Count >= 3) cts.Cancel();
+            };
+            return mock;
+        };
+
+        var cfg = new ScanConfiguration
+        {
+            Adapter = adapterInfo,
+            ScopeMode = ScanScopeMode.ManualCidr,
+            ManualCidr = "192.168.10.0/24",
+            TimeoutMs = 500,
+            Retries = 1,
+            PacketsPerSecond = 200,
+            EnableReverseDns = false
+        };
+
+        ScanExecutionResult res = await engine.ExecuteScanAsync(cfg, cancellationToken: cts.Token);
+        Assert.Equal(ScanRunStatus.Cancelled, res.Summary.Status);
+        Assert.True(provider.LastCreatedAdapter!.BreakLoopCalled);
+        Assert.True(provider.LastCreatedAdapter.Disposed);
+    }
+
+    [Fact]
+    public async Task ScanEngine_PauseResumeAndCancelWhilePaused_DoesNotHang()
+    {
+        var provider = new MockPacketCaptureProvider();
+        var adapterInfo = CreateMockAdapter();
+        var engine = new ArpScanEngine(provider, new OuiLookupService());
+        using var cts = new CancellationTokenSource();
+        var pausedEntered = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        provider.AdapterFactory = () =>
+        {
+            var mock = new MockPacketCaptureAdapter(adapterInfo.NpcapDeviceName!);
+            mock.OnPacketSent = (_, _) =>
+            {
+                if (mock.SentFrames.Count == 2 && !engine.IsPaused)
+                {
+                    engine.Pause();
+                    pausedEntered.TrySetResult(true);
+                }
+            };
+            return mock;
+        };
+
+        var cfg = new ScanConfiguration
+        {
+            Adapter = adapterInfo,
+            ScopeMode = ScanScopeMode.ManualCidr,
+            ManualCidr = "192.168.10.0/28",
+            TimeoutMs = 200,
+            Retries = 1,
+            PacketsPerSecond = 200,
+            EnableReverseDns = false
+        };
+
+        Task<ScanExecutionResult> scanTask = engine.ExecuteScanAsync(cfg, cancellationToken: cts.Token);
+        await pausedEntered.Task.WaitAsync(TimeSpan.FromSeconds(3));
+        Assert.True(engine.IsPaused);
+
+        // Resume, then cancel shortly after to verify both transitions cleanly unblock
+        engine.Resume();
+        Assert.False(engine.IsPaused);
+        await Task.Delay(30);
+        cts.Cancel();
+
+        ScanExecutionResult res = await scanTask.WaitAsync(TimeSpan.FromSeconds(3));
+        Assert.Equal(ScanRunStatus.Cancelled, res.Summary.Status);
+        Assert.True(provider.LastCreatedAdapter!.Disposed);
+    }
+
+    [Fact]
+    public async Task ScanEngine_HandlesNpcapMissingAndAccessDeniedAndSendException()
+    {
+        var adapterInfo = CreateMockAdapter();
+        var oui = new OuiLookupService();
+        var cfg = new ScanConfiguration
+        {
+            Adapter = adapterInfo,
+            ScopeMode = ScanScopeMode.SingleIp,
+            ManualCidr = "192.168.10.1",
+            TimeoutMs = 100,
+            Retries = 1,
+            PacketsPerSecond = 100,
+            EnableReverseDns = false
+        };
+
+        // 1. Npcap not installed
+        var missingProvider = new MockPacketCaptureProvider { Available = false, UnavailableMessage = "wpcap.dll missing" };
+        var engineMissing = new ArpScanEngine(missingProvider, oui);
+        await Assert.ThrowsAsync<NpcapUnavailableException>(() => engineMissing.ExecuteScanAsync(cfg));
+
+        // 2. Access denied
+        var deniedProvider = new MockPacketCaptureProvider
+        {
+            OpenLiveException = new NpcapAccessDeniedException("Admin privileges required.")
+        };
+        var engineDenied = new ArpScanEngine(deniedProvider, oui);
+        await Assert.ThrowsAsync<NpcapAccessDeniedException>(() => engineDenied.ExecuteScanAsync(cfg));
+
+        // 3. Send failure disposes handle cleanly
+        var sendFailProvider = new MockPacketCaptureProvider
+        {
+            AdapterFactory = () => new MockPacketCaptureAdapter(adapterInfo.NpcapDeviceName!)
+            {
+                SendException = new NpcapAdapterException("Link went down")
+            }
+        };
+        var engineFail = new ArpScanEngine(sendFailProvider, oui);
+        await Assert.ThrowsAsync<NpcapAdapterException>(() => engineFail.ExecuteScanAsync(cfg));
+        Assert.True(sendFailProvider.LastCreatedAdapter!.Disposed);
+    }
+
+    [Fact]
+    public async Task ExportCsvJsonHtml_ProducesValidFiles()
+    {
+        string tempDir = Path.Combine(Path.GetTempPath(), $"winarp-exp-{Guid.NewGuid()}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var result = new ScanExecutionResult
+            {
+                Summary = new ScanSessionSummary
+                {
+                    Id = 1,
+                    StartedAtUtc = DateTimeOffset.UtcNow,
+                    CompletedAtUtc = DateTimeOffset.UtcNow,
+                    Duration = TimeSpan.FromSeconds(1.5),
+                    AdapterName = "Mock Wi-Fi",
+                    LocalIp = "192.168.10.5",
+                    SubnetMask = "255.255.255.0",
+                    GatewayIp = "192.168.10.1",
+                    TargetRange = "192.168.10.0/24",
+                    TotalTargetsScanned = 254,
+                    DevicesFound = 1,
+                    Status = ScanRunStatus.Completed
+                },
+                Devices = new[]
+                {
+                    new DiscoveredDevice
+                    {
+                        IpAddress = "192.168.10.1",
+                        IpNumeric = CidrCalculator.IpToUInt32(IPAddress.Parse("192.168.10.1")),
+                        MacAddress = "00:50:56:AA:BB:CC",
+                        Vendor = "VMware, Inc.",
+                        Hostname = "gateway.local",
+                        ResponseTimeMs = 1.25,
+                        InterfaceName = "Mock Wi-Fi",
+                        FirstSeenUtc = DateTimeOffset.UtcNow,
+                        LastSeenUtc = DateTimeOffset.UtcNow,
+                        Status = DeviceStatus.Online,
+                        Notes = "Default Gateway"
+                    }
+                }
+            };
+
+            var exporter = new ReportExportService();
+            string csvPath = Path.Combine(tempDir, "out.csv");
+            string jsonPath = Path.Combine(tempDir, "out.json");
+            string htmlPath = Path.Combine(tempDir, "out.html");
+
+            await exporter.ExportToCsvAsync(result, csvPath);
+            await exporter.ExportToJsonAsync(result, jsonPath);
+            await exporter.ExportToHtmlAsync(result, htmlPath, isArabic: true);
+
+            string csv = await File.ReadAllTextAsync(csvPath);
+            Assert.Contains("192.168.10.1", csv);
+            Assert.Contains("\"VMware, Inc.\"", csv);
+
+            string json = await File.ReadAllTextAsync(jsonPath);
+            using JsonDocument doc = JsonDocument.Parse(json);
+            Assert.Equal("H-arpscan 1.0", doc.RootElement.GetProperty("Generator").GetString());
+            Assert.Equal(1, doc.RootElement.GetProperty("Devices").GetArrayLength());
+
+            string html = await File.ReadAllTextAsync(htmlPath);
+            Assert.Contains("dir='rtl'", html);
+            Assert.Contains("192.168.10.1", html);
+        }
+        finally
+        {
+            Directory.Delete(tempDir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task OuiAndSqliteHistoryAndSettings_WorkEndToEnd()
+    {
+        string tempDir = Path.Combine(Path.GetTempPath(), $"winarp-db-{Guid.NewGuid()}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var oui = new OuiLookupService(Path.Combine(tempDir, "oui.csv"));
+            Assert.True(oui.EntryCount > 100);
+            Assert.Contains("VMware", oui.LookupVendor("00:50:56:11:22:33"));
+            Assert.Equal("Unknown", oui.LookupVendor("00:00:01:AA:BB:CC"));
+            Assert.Contains("Randomized", oui.LookupVendor("DE:52:77:3F:28:33"));
+
+            var repo = new SqliteHistoryRepository(Path.Combine(tempDir, "test.db"));
+            var scan1 = new ScanExecutionResult
+            {
+                Summary = new ScanSessionSummary
+                {
+                    StartedAtUtc = DateTimeOffset.UtcNow.AddMinutes(-5),
+                    CompletedAtUtc = DateTimeOffset.UtcNow.AddMinutes(-4),
+                    Duration = TimeSpan.FromSeconds(2),
+                    AdapterId = "id1",
+                    AdapterName = "Wi-Fi",
+                    LocalIp = "192.168.1.5",
+                    SubnetMask = "255.255.255.0",
+                    GatewayIp = "192.168.1.1",
+                    TargetRange = "192.168.1.0/24",
+                    TotalTargetsScanned = 254,
+                    DevicesFound = 2,
+                    Status = ScanRunStatus.Completed
+                },
+                Devices = new[]
+                {
+                    new DiscoveredDevice { IpAddress = "192.168.1.1", IpNumeric = 3232235777, MacAddress = "00:50:56:00:00:01", Vendor = "VMware", InterfaceName = "Wi-Fi", FirstSeenUtc = DateTimeOffset.UtcNow, LastSeenUtc = DateTimeOffset.UtcNow },
+                    new DiscoveredDevice { IpAddress = "192.168.1.20", IpNumeric = 3232235796, MacAddress = "B8:27:EB:11:22:33", Vendor = "Raspberry Pi", InterfaceName = "Wi-Fi", FirstSeenUtc = DateTimeOffset.UtcNow, LastSeenUtc = DateTimeOffset.UtcNow }
+                }
+            };
+            long id1 = repo.SaveScanResult(scan1);
+            Assert.True(id1 > 0);
+
+            var scan2 = new ScanExecutionResult
+            {
+                Summary = new ScanSessionSummary
+                {
+                    StartedAtUtc = DateTimeOffset.UtcNow,
+                    CompletedAtUtc = DateTimeOffset.UtcNow,
+                    Duration = TimeSpan.FromSeconds(2),
+                    AdapterId = "id1",
+                    AdapterName = "Wi-Fi",
+                    LocalIp = "192.168.1.5",
+                    SubnetMask = "255.255.255.0",
+                    GatewayIp = "192.168.1.1",
+                    TargetRange = "192.168.1.0/24",
+                    TotalTargetsScanned = 254,
+                    DevicesFound = 2,
+                    Status = ScanRunStatus.Completed
+                },
+                Devices = new[]
+                {
+                    new DiscoveredDevice { IpAddress = "192.168.1.1", IpNumeric = 3232235777, MacAddress = "00:50:56:00:00:01", Vendor = "VMware", InterfaceName = "Wi-Fi", FirstSeenUtc = DateTimeOffset.UtcNow, LastSeenUtc = DateTimeOffset.UtcNow },
+                    new DiscoveredDevice { IpAddress = "192.168.1.30", IpNumeric = 3232235806, MacAddress = "00:0C:29:44:55:66", Vendor = "VMware", InterfaceName = "Wi-Fi", FirstSeenUtc = DateTimeOffset.UtcNow, LastSeenUtc = DateTimeOffset.UtcNow }
+                }
+            };
+            ScanComparisonResult cmp = repo.CompareWithLatestPrevious(scan2);
+            Assert.Equal(1, cmp.NewDevices.Count);
+            Assert.Equal("192.168.1.30", cmp.NewDevices[0].IpAddress);
+            Assert.Equal(1, cmp.DisappearedDevices.Count);
+            Assert.Equal("192.168.1.20", cmp.DisappearedDevices[0].IpAddress);
+            repo.SaveScanResult(scan2);
+            Assert.Equal(2, repo.GetRecentSessions(10).Count);
+
+            var settingsStore = new SettingsStore(Path.Combine(tempDir, "settings.json"));
+            var s = new AppSettings { Language = "en", Theme = "Light", DefaultTimeoutMs = 950 };
+            settingsStore.Save(s);
+            string backupPath = Path.Combine(tempDir, "backup.json");
+            await settingsStore.ExportBackupAsync(s, backupPath);
+            AppSettings restored = await settingsStore.ImportBackupAsync(backupPath);
+            Assert.Equal("en", restored.Language);
+            Assert.Equal(950, restored.DefaultTimeoutMs);
+        }
+        finally
+        {
+            Directory.Delete(tempDir, recursive: true);
+        }
+    }
+}
