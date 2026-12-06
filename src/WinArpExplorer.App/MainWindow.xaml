@@ -4,8 +4,8 @@
         xmlns:vm="clr-namespace:WinArpExplorer.App.ViewModels"
         xmlns:models="clr-namespace:WinArpExplorer.Core.Models"
         Title="H-arpscan"
-        Width="1360" Height="860"
-        MinWidth="1024" MinHeight="680"
+        Width="1160" Height="720"
+        MinWidth="820" MinHeight="560"
         WindowStartupLocation="CenterScreen"
         Icon="Assets/h-arpscan.ico"
         TextOptions.TextFormattingMode="Display"
@@ -160,7 +160,7 @@
 
         <Grid Grid.Row="0">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="230"/>
+                <ColumnDefinition Width="215"/>
                 <ColumnDefinition Width="*"/>
             </Grid.ColumnDefinitions>
 
@@ -246,7 +246,7 @@
                     </Grid.RowDefinitions>
 
                     <!-- KPI Cards (10 metrics) -->
-                    <UniformGrid Grid.Row="0" Columns="5" Margin="0,0,0,12">
+                    <UniformGrid Grid.Row="0" Columns="5" Margin="0,0,0,8">
                         <Border Style="{StaticResource CardStyle}" Margin="3">
                             <StackPanel>
                                 <TextBlock Text="{DynamicResource KpiDevices}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}"/>
