@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using WinArpExplorer.Core.Export;
@@ -19,27 +20,67 @@ internal static class Program
         Converters = { new JsonStringEnumConverter() }
     };
 
+    private static readonly HashSet<string> ValueFlags = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "--interface", "-i",
+        "--target", "-t",
+        "--range",
+        "--timeout",
+        "--retries",
+        "--rate",
+        "--oui",
+        "--csv",
+        "--html",
+        "--json-out"
+    };
+
+    private static readonly HashSet<string> BoolFlags = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "--help", "-h",
+        "--about",
+        "--check-npcap",
+        "--list-adapters",
+        "--history",
+        "--scan",
+        "--json",
+        "--resolve-dns",
+        "--allow-out-of-subnet",
+        "--strict-conflicts",
+        "--no-history"
+    };
+
+    private static string AppVersion
+    {
+        get
+        {
+            Version? v = typeof(Program).Assembly.GetName().Version;
+            return v is null ? "1.0.0" : $"{v.Major}.{v.Minor}.{v.Build}";
+        }
+    }
+
     public static async Task<int> Main(string[] args)
     {
-        if (args.Length == 0 || args.Contains("--help", StringComparer.OrdinalIgnoreCase) || args.Contains("-h", StringComparer.OrdinalIgnoreCase))
+        if (args.Length == 0)
         {
             PrintUsage();
             return 0;
         }
 
-        var logger = new FileAppLogger();
-        var captureProvider = new NpcapPacketCaptureProvider(logger);
-        var diagnostics = new NpcapDiagnosticsService(captureProvider, logger);
-        var oui = new OuiLookupService(logger: logger);
-        var adapterService = new NetworkAdapterService(captureProvider, oui, logger);
-        var historyRepo = new SqliteHistoryRepository(logger: logger);
-        var exporter = new ReportExportService();
-
-        bool jsonOut = args.Contains("--json", StringComparer.OrdinalIgnoreCase);
-
-        if (args.Contains("--about", StringComparer.OrdinalIgnoreCase))
+        if (!TryParseArgs(args, out Dictionary<string, string> values, out HashSet<string> flags, out string? parseError))
         {
-            Console.WriteLine("H-arpscan v1.0.0");
+            Console.Error.WriteLine($"[ERROR] {parseError}");
+            return 1;
+        }
+
+        if (flags.Contains("--help") || flags.Contains("-h"))
+        {
+            PrintUsage();
+            return 0;
+        }
+
+        if (flags.Contains("--about"))
+        {
+            Console.WriteLine($"H-arpscan v{AppVersion}");
             Console.WriteLine("Developer : asydalwr");
             Console.WriteLine("GitHub    : https://github.com/asydalwr");
             Console.WriteLine("Phone     : +967776797221");
@@ -49,8 +90,25 @@ internal static class Program
             return 0;
         }
 
-        if (args.Contains("--check-npcap", StringComparer.OrdinalIgnoreCase))
+        bool jsonOut = flags.Contains("--json");
+        bool noHistory = flags.Contains("--no-history");
+        var logger = noHistory ? (IAppLogger)NullAppLogger.Instance : new FileAppLogger();
+
+        if (values.TryGetValue("--oui", out string? ouiQuery))
         {
+            var ouiLookup = new OuiLookupService(logger: logger);
+            string vendor = ouiLookup.LookupVendor(ouiQuery);
+            if (jsonOut)
+                Console.WriteLine(JsonSerializer.Serialize(new { Mac = ouiQuery, Vendor = vendor }, JsonOptions));
+            else
+                Console.WriteLine($"{ouiQuery} -> {vendor}");
+            return 0;
+        }
+
+        if (flags.Contains("--check-npcap"))
+        {
+            var captureProvider = new NpcapPacketCaptureProvider(logger);
+            var diagnostics = new NpcapDiagnosticsService(captureProvider, logger);
             NpcapStatusInfo status = diagnostics.Inspect();
             if (jsonOut)
             {
@@ -70,8 +128,11 @@ internal static class Program
             return status.CanCapture ? 0 : 2;
         }
 
-        if (args.Contains("--list-adapters", StringComparer.OrdinalIgnoreCase))
+        if (flags.Contains("--list-adapters"))
         {
+            var captureProvider = new NpcapPacketCaptureProvider(logger);
+            var oui = new OuiLookupService(logger: logger);
+            var adapterService = new NetworkAdapterService(captureProvider, oui, logger);
             IReadOnlyList<NetworkAdapterInfo> adapters = adapterService.DiscoverAdapters(out string? warn);
             if (jsonOut)
             {
@@ -93,19 +154,9 @@ internal static class Program
             return 0;
         }
 
-        string? ouiQuery = GetArgValue(args, "--oui");
-        if (ouiQuery is not null)
+        if (flags.Contains("--history"))
         {
-            string vendor = oui.LookupVendor(ouiQuery);
-            if (jsonOut)
-                Console.WriteLine(JsonSerializer.Serialize(new { Mac = ouiQuery, Vendor = vendor }, JsonOptions));
-            else
-                Console.WriteLine($"{ouiQuery} -> {vendor}");
-            return 0;
-        }
-
-        if (args.Contains("--history", StringComparer.OrdinalIgnoreCase))
-        {
+            var historyRepo = new SqliteHistoryRepository(logger: logger);
             List<ScanSessionSummary> sessions = historyRepo.GetRecentSessions(20);
             if (jsonOut)
             {
@@ -115,31 +166,46 @@ internal static class Program
             {
                 foreach (ScanSessionSummary s in sessions)
                 {
-                    Console.WriteLine($"#{s.Id} | {s.StartedAtUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture)} | {s.AdapterName} | {s.TargetRange} | Found={s.DevicesFound}/{s.TotalTargetsScanned} | Conflicts={s.ConflictsFound} | {s.Status}");
+                    Console.WriteLine($"#{s.Id} | {s.StartedAtUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture)} | {s.AdapterName} | {s.TargetRange} | Found={s.DevicesFound}/{s.TotalTargetsScanned} | Conflicts={s.ConflictsFound} | {s.Status}");
                 }
             }
             return 0;
         }
 
-        if (args.Contains("--scan", StringComparer.OrdinalIgnoreCase))
+        if (flags.Contains("--scan"))
         {
-            return await RunScanAsync(args, diagnostics, adapterService, oui, historyRepo, exporter, logger, jsonOut);
+            var captureProvider = new NpcapPacketCaptureProvider(logger);
+            var diagnostics = new NpcapDiagnosticsService(captureProvider, logger);
+            var oui = new OuiLookupService(logger: logger);
+            var adapterService = new NetworkAdapterService(captureProvider, oui, logger);
+            var exporter = new ReportExportService();
+            return await RunScanAsync(values, flags, captureProvider, diagnostics, adapterService, oui, exporter, logger, jsonOut, noHistory);
         }
 
-        Console.Error.WriteLine("Unknown arguments. Use --help for usage.");
+        Console.Error.WriteLine("No command specified. Use --help for usage.");
         return 1;
     }
 
     private static async Task<int> RunScanAsync(
-        string[] args,
+        Dictionary<string, string> values,
+        HashSet<string> flags,
+        IPacketCaptureProvider captureProvider,
         NpcapDiagnosticsService diagnostics,
         NetworkAdapterService adapterService,
         OuiLookupService oui,
-        SqliteHistoryRepository historyRepo,
         ReportExportService exporter,
         IAppLogger logger,
-        bool jsonOut)
+        bool jsonOut,
+        bool noHistory)
     {
+        if (!TryGetBoundedInt(values, "--timeout", 1200, 100, 10000, out int timeoutMs, out string? intErr) ||
+            !TryGetBoundedInt(values, "--retries", 2, 1, 5, out int retries, out intErr) ||
+            !TryGetBoundedInt(values, "--rate", 250, 5, 2000, out int ratePps, out intErr))
+        {
+            Console.Error.WriteLine($"[ERROR] {intErr}");
+            return 1;
+        }
+
         NpcapStatusInfo npcap = diagnostics.Inspect();
         if (!npcap.CanCapture)
         {
@@ -148,13 +214,10 @@ internal static class Program
         }
 
         IReadOnlyList<NetworkAdapterInfo> adapters = adapterService.DiscoverAdapters(out _);
-        string? ifaceArg = GetArgValue(args, "--interface") ?? GetArgValue(args, "-i");
+        string? ifaceArg = GetFirstValue(values, "--interface", "-i");
         NetworkAdapterInfo? selected = ifaceArg is null
             ? adapters.FirstOrDefault(a => a.IsSuitableForArpScan)
-            : adapters.FirstOrDefault(a =>
-                a.Name.Equals(ifaceArg, StringComparison.OrdinalIgnoreCase) ||
-                a.Id.Equals(ifaceArg, StringComparison.OrdinalIgnoreCase) ||
-                (a.NpcapDeviceName?.Contains(ifaceArg, StringComparison.OrdinalIgnoreCase) ?? false));
+            : SelectAdapter(adapters, ifaceArg);
 
         if (selected is null)
         {
@@ -168,8 +231,8 @@ internal static class Program
             return 3;
         }
 
-        string? targetCidr = GetArgValue(args, "--target") ?? GetArgValue(args, "-t");
-        string? rangeArg = GetArgValue(args, "--range");
+        string? targetCidr = GetFirstValue(values, "--target", "-t");
+        values.TryGetValue("--range", out string? rangeArg);
         ScanScopeMode scopeMode = ScanScopeMode.AutoLocalSubnet;
         string startIp = string.Empty, endIp = string.Empty;
 
@@ -190,12 +253,6 @@ internal static class Program
             scopeMode = targetCidr.Contains('/') ? ScanScopeMode.ManualCidr : ScanScopeMode.SingleIp;
         }
 
-        int timeoutMs = int.TryParse(GetArgValue(args, "--timeout"), out int tVal) ? tVal : 1200;
-        int retries = int.TryParse(GetArgValue(args, "--retries"), out int rVal) ? rVal : 2;
-        int ratePps = int.TryParse(GetArgValue(args, "--rate"), out int pVal) ? pVal : 250;
-        bool resolveDns = args.Contains("--resolve-dns", StringComparer.OrdinalIgnoreCase);
-        bool allowOut = args.Contains("--allow-out-of-subnet", StringComparer.OrdinalIgnoreCase);
-
         var config = new ScanConfiguration
         {
             Adapter = selected,
@@ -206,30 +263,38 @@ internal static class Program
             TimeoutMs = timeoutMs,
             Retries = retries,
             PacketsPerSecond = ratePps,
-            EnableReverseDns = resolveDns,
-            AllowOutOfSubnetWithConfirmation = allowOut
+            EnableReverseDns = flags.Contains("--resolve-dns"),
+            AllowOutOfSubnetWithConfirmation = flags.Contains("--allow-out-of-subnet"),
+            ProbeDiscoveredOnRetry = flags.Contains("--strict-conflicts")
         };
 
         using var cts = new CancellationTokenSource();
-        Console.CancelKeyPress += (_, e) =>
+        ConsoleCancelEventHandler cancelHandler = (_, e) =>
         {
             e.Cancel = true;
             cts.Cancel();
         };
+        Console.CancelKeyPress += cancelHandler;
 
-        var engine = new ArpScanEngine(captureProvider: new NpcapPacketCaptureProvider(logger), ouiLookup: oui, logger: logger);
+        var engine = new ArpScanEngine(captureProvider: captureProvider, ouiLookup: oui, logger: logger);
         try
         {
             ScanExecutionResult result = await engine.ExecuteScanAsync(config, cancellationToken: cts.Token);
-            historyRepo.CompareWithLatestPrevious(result);
-            historyRepo.SaveScanResult(result);
 
-            string? csvOut = GetArgValue(args, "--csv");
-            string? htmlOut = GetArgValue(args, "--html");
-            if (!string.IsNullOrWhiteSpace(csvOut))
+            if (!noHistory)
+            {
+                var historyRepo = new SqliteHistoryRepository(logger: logger);
+                if (result.Summary.Status == ScanRunStatus.Completed)
+                    historyRepo.CompareWithLatestPrevious(result);
+                historyRepo.SaveScanResult(result);
+            }
+
+            if (values.TryGetValue("--csv", out string? csvOut) && !string.IsNullOrWhiteSpace(csvOut))
                 await exporter.ExportToCsvAsync(result, csvOut);
-            if (!string.IsNullOrWhiteSpace(htmlOut))
+            if (values.TryGetValue("--html", out string? htmlOut) && !string.IsNullOrWhiteSpace(htmlOut))
                 await exporter.ExportToHtmlAsync(result, htmlOut);
+            if (values.TryGetValue("--json-out", out string? jsonPath) && !string.IsNullOrWhiteSpace(jsonPath))
+                await exporter.ExportToJsonAsync(result, jsonPath);
 
             if (jsonOut)
             {
@@ -239,13 +304,13 @@ internal static class Program
             {
                 Console.WriteLine($"Interface : {result.Summary.AdapterName} ({result.Summary.LocalIp})");
                 Console.WriteLine($"Target    : {result.Summary.TargetRange} ({result.Summary.TotalTargetsScanned} hosts)");
-                Console.WriteLine($"Found     : {result.Summary.DevicesFound} devices | Conflicts: {result.Summary.ConflictsFound} | Duration: {result.Summary.Duration.TotalSeconds:0.00}s");
-                Console.WriteLine(new string('-', 100));
-                Console.WriteLine($"{"IP Address",-16} {"MAC Address",-20} {"RTT (ms)",-10} {"Status",-10} {"Hostname",-22} Vendor");
-                Console.WriteLine(new string('-', 100));
+                Console.WriteLine($"Found     : {result.Summary.DevicesFound} devices | Conflicts: {result.Summary.ConflictsFound} | Duration: {result.Summary.Duration.TotalSeconds.ToString("0.00", CultureInfo.InvariantCulture)}s");
+                Console.WriteLine(new string('-', 108));
+                Console.WriteLine($"{"IP Address",-16} {"MAC Address",-24} {"RTT (ms)",-10} {"Status",-11} {"Hostname",-22} Vendor");
+                Console.WriteLine(new string('-', 108));
                 foreach (DiscoveredDevice d in result.Devices)
                 {
-                    Console.WriteLine($"{d.IpAddress,-16} {d.ConflictMacsDisplay,-20} {d.ResponseTimeMs,-10:0.##} {d.Status,-10} {d.Hostname,-22} {d.Vendor}");
+                    Console.WriteLine($"{d.IpAddress,-16} {d.ConflictMacsDisplay,-24} {d.ResponseTimeMs.ToString("0.##", CultureInfo.InvariantCulture),-10} {d.Status,-11} {d.Hostname,-22} {d.Vendor}");
                 }
             }
 
@@ -266,21 +331,113 @@ internal static class Program
             Console.Error.WriteLine($"[ERROR] {ex.Message}");
             return 1;
         }
+        finally
+        {
+            Console.CancelKeyPress -= cancelHandler;
+        }
     }
 
-    private static string? GetArgValue(string[] args, string flag)
+    private static NetworkAdapterInfo? SelectAdapter(IReadOnlyList<NetworkAdapterInfo> adapters, string query)
     {
-        for (int i = 0; i < args.Length - 1; i++)
+        return adapters.FirstOrDefault(a =>
+                   a.Name.Equals(query, StringComparison.OrdinalIgnoreCase) ||
+                   a.Id.Equals(query, StringComparison.OrdinalIgnoreCase) ||
+                   (a.NpcapDeviceName?.Equals(query, StringComparison.OrdinalIgnoreCase) ?? false))
+               ?? adapters.FirstOrDefault(a =>
+                   a.NpcapDeviceName?.EndsWith(query, StringComparison.OrdinalIgnoreCase) ?? false);
+    }
+
+    private static bool TryParseArgs(
+        string[] args,
+        out Dictionary<string, string> values,
+        out HashSet<string> flags,
+        out string? error)
+    {
+        values = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        flags = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        error = null;
+
+        for (int i = 0; i < args.Length; i++)
         {
-            if (args[i].Equals(flag, StringComparison.OrdinalIgnoreCase))
-                return args[i + 1];
+            string token = args[i];
+            int eq = token.IndexOf('=');
+            string key = eq > 0 ? token[..eq] : token;
+            string? inlineValue = eq > 0 ? token[(eq + 1)..] : null;
+
+            if (BoolFlags.Contains(key))
+            {
+                if (inlineValue is not null)
+                {
+                    error = $"Flag '{key}' does not accept a value.";
+                    return false;
+                }
+                flags.Add(key);
+                continue;
+            }
+
+            if (ValueFlags.Contains(key))
+            {
+                string? val = inlineValue;
+                if (val is null)
+                {
+                    if (i + 1 >= args.Length)
+                    {
+                        error = $"Option '{key}' requires a value.";
+                        return false;
+                    }
+                    val = args[++i];
+                }
+                values[key] = val;
+                continue;
+            }
+
+            error = $"Unknown argument '{token}'. Use --help for usage.";
+            return false;
+        }
+
+        return true;
+    }
+
+    private static string? GetFirstValue(Dictionary<string, string> values, params string[] keys)
+    {
+        foreach (string k in keys)
+        {
+            if (values.TryGetValue(k, out string? v))
+                return v;
         }
         return null;
     }
 
+    private static bool TryGetBoundedInt(
+        Dictionary<string, string> values,
+        string flag,
+        int defaultValue,
+        int min,
+        int max,
+        out int result,
+        out string? error)
+    {
+        error = null;
+        if (!values.TryGetValue(flag, out string? raw))
+        {
+            result = defaultValue;
+            return true;
+        }
+
+        if (!int.TryParse(raw, NumberStyles.None, CultureInfo.InvariantCulture, out int parsed) || parsed < min || parsed > max)
+        {
+            result = 0;
+            error = $"Invalid value '{raw}' for {flag}. Expected an integer between {min} and {max}.";
+            return false;
+        }
+
+        result = parsed;
+        return true;
+    }
+
     private static void PrintUsage()
     {
-        Console.WriteLine(@"H-arpscan CLI v1.0 - Authorized Windows Layer-2 ARP Scanner
+        Console.WriteLine($@"H-arpscan CLI v{AppVersion} - Authorized Windows Layer-2 ARP Scanner
 Developer: asydalwr | GitHub: https://github.com/asydalwr | Telegram: @riv_m4
 
 Usage:
@@ -292,15 +449,18 @@ Usage:
   h-arpscan-cli --scan [options]
 
 Scan Options:
-  --interface, -i <name|guid>   Adapter name or GUID (defaults to primary ready adapter)
+  --interface, -i <name|guid>   Adapter name, GUID, or exact Npcap device name
   --target, -t <cidr|ip>        CIDR (e.g. 192.168.1.0/24) or single IP (defaults to local subnet)
   --range <start-end>           Explicit IPv4 range (e.g. 192.168.1.10-192.168.1.50)
   --timeout <ms>                Reply wait timeout in ms (100..10000, default 1200)
   --retries <n>                 Probe rounds (1..5, default 2)
   --rate <pps>                  Packets per second (5..2000, default 250)
   --resolve-dns                 Perform passive reverse DNS hostname lookup
+  --strict-conflicts            Re-probe discovered hosts on retry rounds for conflict auditing
   --allow-out-of-subnet         Allow authorized manual CIDR outside adapter subnet
+  --no-history                  Do not write scan results to SQLite history database
   --json                        Output structured JSON to stdout
+  --json-out <path>             Export results to JSON file
   --csv <path>                  Export results to CSV file
   --html <path>                 Export results to HTML report");
     }

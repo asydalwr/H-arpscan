@@ -120,10 +120,11 @@ public sealed class NpcapPacketCaptureProvider : IPacketCaptureProvider
 
     private sealed class NpcapLiveAdapter : IPacketCaptureAdapter
     {
+        private readonly object _sync = new();
         private IntPtr _handle;
+        private int _activeCalls;
+        private bool _disposed;
         private readonly IAppLogger _logger;
-        private readonly ReaderWriterLockSlim _handleLock = new();
-        private int _disposed;
 
         public string DeviceName { get; }
         public int DataLinkType { get; }
@@ -136,24 +137,61 @@ public sealed class NpcapPacketCaptureProvider : IPacketCaptureProvider
             _logger = logger;
         }
 
+        private IntPtr AcquireHandle()
+        {
+            lock (_sync)
+            {
+                if (_disposed || _handle == IntPtr.Zero)
+                    return IntPtr.Zero;
+                _activeCalls++;
+                return _handle;
+            }
+        }
+
+        private void ReleaseHandle()
+        {
+            IntPtr closeDeferred = IntPtr.Zero;
+            lock (_sync)
+            {
+                _activeCalls--;
+                if (_activeCalls == 0)
+                {
+                    if (_disposed && _handle != IntPtr.Zero)
+                    {
+                        closeDeferred = _handle;
+                        _handle = IntPtr.Zero;
+                    }
+                    Monitor.PulseAll(_sync);
+                }
+            }
+
+            if (closeDeferred != IntPtr.Zero)
+            {
+                CloseNativeHandle(closeDeferred);
+            }
+        }
+
         public void SetBpfFilter(string filterExpression)
         {
-            _handleLock.EnterReadLock();
+            ArgumentException.ThrowIfNullOrWhiteSpace(filterExpression);
+            IntPtr handle = AcquireHandle();
+            if (handle == IntPtr.Zero)
+                throw new ObjectDisposedException(nameof(NpcapLiveAdapter));
+
             try
             {
-                EnsureNotDisposed();
                 var program = new NpcapNative.BpfProgram();
-                if (NpcapNative.pcap_compile(_handle, ref program, filterExpression, 1, NpcapNative.PCAP_NETMASK_UNKNOWN) != 0)
+                if (NpcapNative.pcap_compile(handle, ref program, filterExpression, 1, NpcapNative.PCAP_NETMASK_UNKNOWN) != 0)
                 {
-                    string err = NpcapNative.PtrToStringSafe(NpcapNative.pcap_geterr(_handle));
+                    string err = NpcapNative.PtrToStringSafe(NpcapNative.pcap_geterr(handle));
                     throw new NpcapAdapterException($"pcap_compile('{filterExpression}') failed: {err}");
                 }
 
                 try
                 {
-                    if (NpcapNative.pcap_setfilter(_handle, ref program) != 0)
+                    if (NpcapNative.pcap_setfilter(handle, ref program) != 0)
                     {
-                        string err = NpcapNative.PtrToStringSafe(NpcapNative.pcap_geterr(_handle));
+                        string err = NpcapNative.PtrToStringSafe(NpcapNative.pcap_geterr(handle));
                         throw new NpcapAdapterException($"pcap_setfilter('{filterExpression}') failed: {err}");
                     }
                 }
@@ -164,47 +202,53 @@ public sealed class NpcapPacketCaptureProvider : IPacketCaptureProvider
             }
             finally
             {
-                _handleLock.ExitReadLock();
+                ReleaseHandle();
             }
         }
 
         public void SendPacket(ReadOnlySpan<byte> frame)
         {
+            if (frame.IsEmpty)
+                throw new ArgumentException("Frame cannot be empty.", nameof(frame));
             byte[] buffer = frame.ToArray();
             SendPacket(buffer, buffer.Length);
         }
 
         public void SendPacket(byte[] frame, int length)
         {
-            _handleLock.EnterReadLock();
+            ArgumentNullException.ThrowIfNull(frame);
+            if (length <= 0 || length > frame.Length)
+                throw new ArgumentOutOfRangeException(nameof(length), $"Packet length must be between 1 and {frame.Length}.");
+
+            IntPtr handle = AcquireHandle();
+            if (handle == IntPtr.Zero)
+                throw new ObjectDisposedException(nameof(NpcapLiveAdapter));
+
             try
             {
-                EnsureNotDisposed();
-                int res = NpcapNative.pcap_sendpacket(_handle, frame, length);
+                int res = NpcapNative.pcap_sendpacket(handle, frame, length);
                 if (res != 0)
                 {
-                    string err = NpcapNative.PtrToStringSafe(NpcapNative.pcap_geterr(_handle));
+                    string err = NpcapNative.PtrToStringSafe(NpcapNative.pcap_geterr(handle));
                     throw new NpcapAdapterException($"pcap_sendpacket failed on '{DeviceName}': {err}");
                 }
             }
             finally
             {
-                _handleLock.ExitReadLock();
+                ReleaseHandle();
             }
         }
 
         public PacketReadStatus TryReadNextPacket(out byte[]? packetData)
         {
             packetData = null;
-            if (!_handleLock.TryEnterReadLock(5))
-                return PacketReadStatus.Timeout;
+            IntPtr handle = AcquireHandle();
+            if (handle == IntPtr.Zero)
+                return PacketReadStatus.BreakLoop;
 
             try
             {
-                if (Volatile.Read(ref _disposed) != 0 || _handle == IntPtr.Zero)
-                    return PacketReadStatus.BreakLoop;
-
-                int res = NpcapNative.pcap_next_ex(_handle, out IntPtr hdrPtr, out IntPtr dataPtr);
+                int res = NpcapNative.pcap_next_ex(handle, out IntPtr hdrPtr, out IntPtr dataPtr);
                 if (res == 1 && hdrPtr != IntPtr.Zero && dataPtr != IntPtr.Zero)
                 {
                     var hdr = Marshal.PtrToStructure<NpcapNative.PcapPktHdr>(hdrPtr);
@@ -223,65 +267,87 @@ public sealed class NpcapPacketCaptureProvider : IPacketCaptureProvider
                 if (res == -2)
                     return PacketReadStatus.BreakLoop;
 
-                string err = NpcapNative.PtrToStringSafe(NpcapNative.pcap_geterr(_handle));
+                string err = NpcapNative.PtrToStringSafe(NpcapNative.pcap_geterr(handle));
                 _logger.Warn("Npcap", $"pcap_next_ex returned {res}: {err}");
                 return PacketReadStatus.Error;
             }
             finally
             {
-                _handleLock.ExitReadLock();
+                ReleaseHandle();
             }
         }
 
         public void BreakLoop()
         {
-            IntPtr h = _handle;
-            if (Volatile.Read(ref _disposed) == 0 && h != IntPtr.Zero)
+            lock (_sync)
             {
-                try
+                if (_handle != IntPtr.Zero)
                 {
-                    NpcapNative.pcap_breakloop(h);
-                }
-                catch
-                {
-                    // Safe best-effort break
+                    try
+                    {
+                        NpcapNative.pcap_breakloop(_handle);
+                    }
+                    catch (Exception ex)
+                    {
+                        _logger.Debug("Npcap", $"Safe best-effort pcap_breakloop failed: {ex.Message}");
+                    }
                 }
             }
         }
 
         public void Dispose()
         {
-            if (Interlocked.Exchange(ref _disposed, 1) == 0)
+            IntPtr toClose = IntPtr.Zero;
+            lock (_sync)
             {
-                BreakLoop();
-                _handleLock.EnterWriteLock();
-                try
+                if (_disposed)
+                    return;
+                _disposed = true;
+
+                if (_handle != IntPtr.Zero)
                 {
-                    IntPtr h = Interlocked.Exchange(ref _handle, IntPtr.Zero);
-                    if (h != IntPtr.Zero)
+                    try
                     {
-                        try
-                        {
-                            NpcapNative.pcap_close(h);
-                        }
-                        catch (Exception ex)
-                        {
-                            _logger.Warn("Npcap", "Error closing Npcap handle.", ex);
-                        }
+                        NpcapNative.pcap_breakloop(_handle);
+                    }
+                    catch (Exception ex)
+                    {
+                        _logger.Debug("Npcap", $"Safe best-effort pcap_breakloop during dispose failed: {ex.Message}");
                     }
                 }
-                finally
+
+                DateTime deadline = DateTime.UtcNow.AddSeconds(5);
+                while (_activeCalls > 0)
                 {
-                    _handleLock.ExitWriteLock();
-                    _handleLock.Dispose();
+                    TimeSpan remaining = deadline - DateTime.UtcNow;
+                    if (remaining <= TimeSpan.Zero)
+                    {
+                        _logger.Warn("Npcap", $"Timed out waiting for {_activeCalls} in-flight Npcap call(s); deferring pcap_close until calls exit.");
+                        return;
+                    }
+                    Monitor.Wait(_sync, remaining);
                 }
+
+                toClose = _handle;
+                _handle = IntPtr.Zero;
+            }
+
+            if (toClose != IntPtr.Zero)
+            {
+                CloseNativeHandle(toClose);
             }
         }
 
-        private void EnsureNotDisposed()
+        private void CloseNativeHandle(IntPtr handle)
         {
-            if (Volatile.Read(ref _disposed) != 0 || _handle == IntPtr.Zero)
-                throw new ObjectDisposedException(nameof(NpcapLiveAdapter));
+            try
+            {
+                NpcapNative.pcap_close(handle);
+            }
+            catch (Exception ex)
+            {
+                _logger.Warn("Npcap", "Error closing Npcap handle.", ex);
+            }
         }
     }
 }

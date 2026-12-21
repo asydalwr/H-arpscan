@@ -42,48 +42,48 @@
                         <RowDefinition Height="Auto"/>
                     </Grid.RowDefinitions>
 
-                    <TextBlock Grid.Row="0" Grid.Column="0" Text="IP Address:" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,6"/>
-                    <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding IpAddress}" FontFamily="Consolas" FontWeight="SemiBold" Margin="0,6"/>
+                    <TextBlock Grid.Row="0" Grid.Column="0" Text="{DynamicResource DetIp}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,6"/>
+                    <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding IpAddress}" FontFamily="Consolas" FontWeight="SemiBold" FlowDirection="LeftToRight" Margin="0,6"/>
 
-                    <TextBlock Grid.Row="1" Grid.Column="0" Text="MAC Address(es):" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,6"/>
-                    <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding MacDisplay}" FontFamily="Consolas" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,6"/>
+                    <TextBlock Grid.Row="1" Grid.Column="0" Text="{DynamicResource DetMac}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,6"/>
+                    <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding MacDisplay}" FontFamily="Consolas" FontWeight="SemiBold" FlowDirection="LeftToRight" TextWrapping="Wrap" Margin="0,6"/>
 
-                    <TextBlock Grid.Row="2" Grid.Column="0" Text="Vendor (OUI):" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,6"/>
+                    <TextBlock Grid.Row="2" Grid.Column="0" Text="{DynamicResource DetVendor}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,6"/>
                     <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding Vendor}" TextWrapping="Wrap" Margin="0,6"/>
 
-                    <TextBlock Grid.Row="3" Grid.Column="0" Text="Hostname:" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,6"/>
+                    <TextBlock Grid.Row="3" Grid.Column="0" Text="{DynamicResource DetHostname}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,6"/>
                     <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding Hostname}" TextWrapping="Wrap" Margin="0,6"/>
 
-                    <TextBlock Grid.Row="4" Grid.Column="0" Text="Response Time:" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,6"/>
-                    <TextBlock Grid.Row="4" Grid.Column="1" Text="{Binding ResponseTimeDisplay}" FontFamily="Consolas" Margin="0,6"/>
+                    <TextBlock Grid.Row="4" Grid.Column="0" Text="{DynamicResource DetRtt}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,6"/>
+                    <TextBlock Grid.Row="4" Grid.Column="1" Text="{Binding ResponseTimeDisplay}" FontFamily="Consolas" FlowDirection="LeftToRight" Margin="0,6"/>
 
-                    <TextBlock Grid.Row="5" Grid.Column="0" Text="Interface:" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,6"/>
+                    <TextBlock Grid.Row="5" Grid.Column="0" Text="{DynamicResource DetInterface}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,6"/>
                     <TextBlock Grid.Row="5" Grid.Column="1" Text="{Binding InterfaceName}" TextWrapping="Wrap" Margin="0,6"/>
 
-                    <TextBlock Grid.Row="6" Grid.Column="0" Text="First Seen:" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,6"/>
-                    <TextBlock Grid.Row="6" Grid.Column="1" Text="{Binding FirstSeenLocal}" FontFamily="Consolas" Margin="0,6"/>
+                    <TextBlock Grid.Row="6" Grid.Column="0" Text="{DynamicResource DetFirstSeen}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,6"/>
+                    <TextBlock Grid.Row="6" Grid.Column="1" Text="{Binding FirstSeenLocal}" FontFamily="Consolas" FlowDirection="LeftToRight" Margin="0,6"/>
 
-                    <TextBlock Grid.Row="7" Grid.Column="0" Text="Last Seen:" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,6"/>
-                    <TextBlock Grid.Row="7" Grid.Column="1" Text="{Binding LastSeenLocal}" FontFamily="Consolas" Margin="0,6"/>
+                    <TextBlock Grid.Row="7" Grid.Column="0" Text="{DynamicResource DetLastSeen}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,6"/>
+                    <TextBlock Grid.Row="7" Grid.Column="1" Text="{Binding LastSeenLocal}" FontFamily="Consolas" FlowDirection="LeftToRight" Margin="0,6"/>
 
-                    <TextBlock Grid.Row="8" Grid.Column="0" Text="Status / Replies:" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,6"/>
+                    <TextBlock Grid.Row="8" Grid.Column="0" Text="{DynamicResource DetStatusReplies}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,6"/>
                     <TextBlock Grid.Row="8" Grid.Column="1" Margin="0,6">
                         <Run Text="{Binding Status}" FontWeight="SemiBold"/>
-                        <Run Text=" (Replies: "/>
+                        <Run Text=" ("/>
                         <Run Text="{Binding ReplyCount}"/>
                         <Run Text=")"/>
                     </TextBlock>
 
-                    <TextBlock Grid.Row="9" Grid.Column="0" Text="Notes:" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,6"/>
+                    <TextBlock Grid.Row="9" Grid.Column="0" Text="{DynamicResource DetNotes}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,6"/>
                     <TextBlock Grid.Row="9" Grid.Column="1" Text="{Binding Notes}" TextWrapping="Wrap" Margin="0,6"/>
                 </Grid>
             </Border>
         </ScrollViewer>
 
         <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,14,0,0">
-            <Button Content="Copy IP" Click="CopyIp_Click" Padding="14,7" Margin="0,0,8,0"/>
-            <Button Content="Copy MAC" Click="CopyMac_Click" Padding="14,7" Margin="0,0,8,0"/>
-            <Button Content="Close" Click="Close_Click" Padding="18,7" IsDefault="True"/>
+            <Button Content="{DynamicResource BtnCopyIp}" Click="CopyIp_Click" Padding="14,7" Margin="0,0,8,0"/>
+            <Button Content="{DynamicResource BtnCopyMac}" Click="CopyMac_Click" Padding="14,7" Margin="0,0,8,0"/>
+            <Button Content="{DynamicResource BtnClose}" Click="Close_Click" Padding="18,7" IsDefault="True"/>
         </StackPanel>
     </Grid>
 </Window>

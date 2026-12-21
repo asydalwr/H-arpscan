@@ -40,7 +40,7 @@
 - **تعريف التقاط الحزم**: تثبيت **Npcap** من الموقع الرسمي <https://npcap.com/#download>.
   - **تنبيه ترخيص**: لا يقوم هذا المشروع بتضمين أو تثبيت Npcap بصمت احترامًا لشروط ترخيصه.
 
-لتثبيت البرنامج مباشرة: شغّل ملف المثبت الموقّع **`dist\installer\setup.exe`**.
+لتثبيت البرنامج مباشرة: شغّل ملف المثبت **`dist\installer\setup.exe`** *(ملاحظة: البناء المحلي يوقّع بشهادة ذاتية ما لم يُمرَّر `-CertThumbprint`، لذا قد يعرض Windows SmartScreen تحذيراً على الأجهزة الأخرى)*.
 
 ---
 
@@ -56,7 +56,8 @@ dotnet build WinArpExplorer.sln -c Release -p:Platform=x64 --no-restore
 ```powershell
 h-arpscan-cli --check-npcap
 h-arpscan-cli --list-adapters
-h-arpscan-cli --scan --timeout 1000 --retries 2 --rate 300
+h-arpscan-cli --scan --timeout 1000 --retries 2 --rate 300 --strict-conflicts
+h-arpscan-cli --scan --no-history --json-out scan.json --csv scan.csv --html report.html
 h-arpscan-cli --about
 ```
 

@@ -1,0 +1,38 @@
+name: CI
+
+on:
+  push:
+    branches: [ main, "100x/**" ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  core-and-tests-linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+      - name: Build Core
+        run: dotnet build src/WinArpExplorer.Core/WinArpExplorer.Core.csproj -c Release -p:Platform=x64
+      - name: Build CLI
+        run: dotnet build src/WinArpExplorer.Cli/WinArpExplorer.Cli.csproj -c Release -p:Platform=x64
+      - name: Run unit & integration tests
+        run: dotnet run --project tests/WinArpExplorer.Tests/WinArpExplorer.Tests.csproj -c Release -p:Platform=x64
+      - name: Smoke test CLI (--about)
+        run: dotnet src/WinArpExplorer.Cli/bin/x64/Release/net10.0/h-arpscan-cli.dll --about
+
+  full-solution-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+      - name: Restore solution
+        run: dotnet restore WinArpExplorer.sln -p:Platform=x64
+      - name: Build full solution (Core, CLI, WPF App, Tests)
+        run: dotnet build WinArpExplorer.sln -c Release -p:Platform=x64 --no-restore
+      - name: Run unit & integration tests
+        run: dotnet run --project tests/WinArpExplorer.Tests/WinArpExplorer.Tests.csproj -c Release -p:Platform=x64 --no-build

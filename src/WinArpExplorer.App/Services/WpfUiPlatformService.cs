@@ -53,15 +53,27 @@ public sealed class WpfUiPlatformService : IUiPlatformService
 
     public void OpenUrl(string url)
     {
+        if (string.IsNullOrWhiteSpace(url))
+            return;
+
+        if (!Uri.TryCreate(url, UriKind.Absolute, out Uri? uri) ||
+            (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
+        {
+            return;
+        }
+
         try
         {
             Process.Start(new ProcessStartInfo
             {
-                FileName = url,
+                FileName = uri.AbsoluteUri,
                 UseShellExecute = true
             });
         }
-        catch { }
+        catch
+        {
+            // Browser launch may fail in restricted environments
+        }
     }
 
     public bool RestartAsAdministrator()

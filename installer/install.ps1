@@ -15,10 +15,28 @@ $startMenuDir = Join-Path ([Environment]::GetFolderPath("Programs")) "H-arpscan"
 $startMenuShortcut = Join-Path $startMenuDir "H-arpscan.lnk"
 
 if ($Uninstall) {
-    if (Test-Path $desktopShortcut) { Remove-Item $desktopShortcut -Force }
-    if (Test-Path $startMenuDir) { Remove-Item $startMenuDir -Recurse -Force }
-    if (Test-Path $InstallDir) { Remove-Item $InstallDir -Recurse -Force }
-    Write-Host "H-arpscan uninstalled from $InstallDir." -ForegroundColor Green
+    $resolvedInstall = [System.IO.Path]::GetFullPath($InstallDir).TrimEnd('\', '/')
+    $root = [System.IO.Path]::GetPathRoot($resolvedInstall)
+    $protected = @(
+        [Environment]::GetFolderPath("UserProfile"),
+        [Environment]::GetFolderPath("Desktop"),
+        [Environment]::GetFolderPath("MyDocuments"),
+        [Environment]::GetFolderPath("ProgramFiles"),
+        [Environment]::GetFolderPath("ProgramFilesX86"),
+        [Environment]::GetFolderPath("Windows"),
+        [Environment]::GetFolderPath("System"),
+        [Environment]::GetFolderPath("LocalApplicationData"),
+        [Environment]::GetFolderPath("ApplicationData")
+    ) | Where-Object { $_ } | ForEach-Object { [System.IO.Path]::GetFullPath($_).TrimEnd('\', '/') }
+
+    if ($resolvedInstall -eq $root.TrimEnd('\', '/') -or $protected -contains $resolvedInstall) {
+        throw "Refusing to recursively remove protected directory '$resolvedInstall'."
+    }
+
+    if (Test-Path -LiteralPath $desktopShortcut) { Remove-Item -LiteralPath $desktopShortcut -Force }
+    if (Test-Path -LiteralPath $startMenuDir) { Remove-Item -LiteralPath $startMenuDir -Recurse -Force }
+    if (Test-Path -LiteralPath $resolvedInstall) { Remove-Item -LiteralPath $resolvedInstall -Recurse -Force }
+    Write-Host "H-arpscan uninstalled from $resolvedInstall." -ForegroundColor Green
     exit 0
 }
 

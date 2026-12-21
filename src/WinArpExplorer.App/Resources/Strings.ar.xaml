@@ -79,4 +79,68 @@
     <sys:String x:Key="BtnBackupSettings">نسخ احتياطي للإعدادات</sys:String>
     <sys:String x:Key="BtnRestoreSettings">استعادة الإعدادات</sys:String>
     <sys:String x:Key="BtnSaveProfile">حفظ الإعدادات المفضلة</sys:String>
+    <sys:String x:Key="LblStrictConflicts">إعادة فحص الأجهزة المكتشفة (تدقيق التعارضات)</sys:String>
+    <sys:String x:Key="BtnThemeToggle">المظهر</sys:String>
+
+    <sys:String x:Key="ColReady">جاهز</sys:String>
+    <sys:String x:Key="ColName">الاسم</sys:String>
+    <sys:String x:Key="ColType">النوع</sys:String>
+    <sys:String x:Key="ColManufacturer">المُصنّع</sys:String>
+    <sys:String x:Key="ColMask">القناع</sys:String>
+    <sys:String x:Key="ColGateway">البوابة</sys:String>
+    <sys:String x:Key="ColSpeed">السرعة</sys:String>
+    <sys:String x:Key="ColDescription">الوصف</sys:String>
+    <sys:String x:Key="ColNpcapId">معرّف Npcap</sys:String>
+
+    <sys:String x:Key="BtnRefresh">تحديث</sys:String>
+    <sys:String x:Key="BtnDeleteSelected">حذف المحدد</sys:String>
+    <sys:String x:Key="ColStartedUtc">وقت البدء (UTC)</sys:String>
+    <sys:String x:Key="ColTarget">النطاق</sys:String>
+    <sys:String x:Key="ColFound">المكتشف</sys:String>
+    <sys:String x:Key="ColScanned">المفحوص</sys:String>
+    <sys:String x:Key="ColConflicts">التعارضات</sys:String>
+    <sys:String x:Key="ColNew">جديد</sys:String>
+    <sys:String x:Key="ColDisappeared">مختفٍ</sys:String>
+
+    <sys:String x:Key="LblOuiDbTitle">قاعدة بيانات IEEE OUI المحلية</sys:String>
+    <sys:String x:Key="LblOuiLoaded">البادئات المحمّلة</sys:String>
+    <sys:String x:Key="LblOuiLastUpdated">آخر تحديث</sys:String>
+    <sys:String x:Key="LblOuiActiveSource">المصدر النشط</sys:String>
+    <sys:String x:Key="LblOuiLookupTitle">البحث عن مُصنّع MAC / OUI</sys:String>
+    <sys:String x:Key="BtnLookup">بحث</sys:String>
+    <sys:String x:Key="LblExportTitle">تصدير نتائج الفحص الحالي / المحدد</sys:String>
+
+    <sys:String x:Key="LblDiagTitle">تشخيص Npcap والصلاحيات</sys:String>
+    <sys:String x:Key="BtnRefreshCheck">إعادة الفحص</sys:String>
+    <sys:String x:Key="LblNpcapInstalled">Npcap مثبت</sys:String>
+    <sys:String x:Key="LblDriverService">خدمة التعريف</sys:String>
+    <sys:String x:Key="LblDllVersion">إصدار DLL</sys:String>
+    <sys:String x:Key="LblAdminOnlyPair">AdminOnly / مسؤول</sys:String>
+    <sys:String x:Key="ColTimeUtc">الوقت (UTC)</sys:String>
+    <sys:String x:Key="ColLevel">المستوى</sys:String>
+    <sys:String x:Key="ColCategory">الفئة</sys:String>
+    <sys:String x:Key="ColMessage">الرسالة</sys:String>
+
+    <sys:String x:Key="LblDevInfoTitle">معلومات المطور والتواصل</sys:String>
+    <sys:String x:Key="LblDeveloper">المطور:</sys:String>
+    <sys:String x:Key="LblPhone">الهاتف / واتساب:</sys:String>
+    <sys:String x:Key="BtnOpenGitHub">فتح GitHub</sys:String>
+    <sys:String x:Key="BtnCopyPhone">نسخ الرقم</sys:String>
+    <sys:String x:Key="BtnOpenTelegram">فتح Telegram</sys:String>
+    <sys:String x:Key="BtnOpenInstagram">فتح Instagram</sys:String>
+    <sys:String x:Key="BtnOpenFacebook">فتح Facebook</sys:String>
+
+    <sys:String x:Key="DetIp">عنوان IP:</sys:String>
+    <sys:String x:Key="DetMac">عنوان MAC:</sys:String>
+    <sys:String x:Key="DetVendor">الشركة المصنعة (OUI):</sys:String>
+    <sys:String x:Key="DetHostname">اسم الجهاز:</sys:String>
+    <sys:String x:Key="DetRtt">زمن الاستجابة:</sys:String>
+    <sys:String x:Key="DetInterface">البطاقة:</sys:String>
+    <sys:String x:Key="DetFirstSeen">أول ظهور:</sys:String>
+    <sys:String x:Key="DetLastSeen">آخر ظهور:</sys:String>
+    <sys:String x:Key="DetStatusReplies">الحالة / الردود:</sys:String>
+    <sys:String x:Key="DetNotes">ملاحظات:</sys:String>
+    <sys:String x:Key="BtnCopyIp">نسخ IP</sys:String>
+    <sys:String x:Key="BtnCopyMac">نسخ MAC</sys:String>
+    <sys:String x:Key="BtnClose">إغلاق</sys:String>
 </ResourceDictionary>

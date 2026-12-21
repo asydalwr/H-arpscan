@@ -26,10 +26,22 @@ public partial class DeviceDetailsWindow : Window
     }
 
     private void CopyIp_Click(object sender, RoutedEventArgs e)
-        => Clipboard.SetText(_device.IpAddress);
+        => TryCopy(_device.IpAddress);
 
     private void CopyMac_Click(object sender, RoutedEventArgs e)
-        => Clipboard.SetText(_device.MacDisplay);
+        => TryCopy(_device.MacDisplay);
+
+    private static void TryCopy(string text)
+    {
+        try
+        {
+            Clipboard.SetText(text ?? string.Empty);
+        }
+        catch
+        {
+            // Clipboard may be locked momentarily by another process
+        }
+    }
 
     private void Close_Click(object sender, RoutedEventArgs e)
         => Close();

@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Reflection;
 using System.Text;
 using WinArpExplorer.Core.Logging;
+using WinArpExplorer.Core.Storage;
 
 namespace WinArpExplorer.Core.Oui;
 
@@ -15,6 +16,9 @@ public sealed class OuiDatabaseStats
 public sealed class OuiLookupService
 {
     public const string OfficialIeeeOuiCsvUrl = "https://standards-oui.ieee.org/oui/oui.csv";
+    public const int MaxDownloadBytes = 32 * 1024 * 1024; // 32 MB safety limit
+    public const int MaxPrefixFieldLength = 64;
+
     private readonly ConcurrentDictionary<string, string> _vendors = new(StringComparer.OrdinalIgnoreCase);
     private readonly string _localOuiFilePath;
     private readonly IAppLogger _logger;
@@ -23,10 +27,15 @@ public sealed class OuiLookupService
     public OuiLookupService(string? localOuiFilePath = null, IAppLogger? logger = null)
     {
         _logger = logger ?? NullAppLogger.Instance;
-        _localOuiFilePath = localOuiFilePath ?? Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "WinArpExplorer",
-            "oui.csv");
+        if (localOuiFilePath is null)
+        {
+            AppDataPaths.EnsureMigratedFromLegacy(_logger);
+            _localOuiFilePath = AppDataPaths.OuiCachePath;
+        }
+        else
+        {
+            _localOuiFilePath = localOuiFilePath;
+        }
 
         LoadInitialDatabase();
     }
@@ -47,29 +56,43 @@ public sealed class OuiLookupService
         if (string.IsNullOrWhiteSpace(macAddress))
             return "Unknown";
 
-        string hex = NormalizeHex(macAddress);
-        if (hex.Length < 6)
+        if (!TryNormalizePrefixHex(macAddress, out string hex) || hex.Length < 6)
             return "Unknown";
 
         // Check locally administered MAC bit (bit 1 of first octet): randomized MACs (e.g. modern Wi-Fi privacy MACs)
         if (TryGetFirstByte(hex, out byte firstByte) && (firstByte & 0x02) != 0)
         {
             // Still check if explicitly known (e.g. QEMU 52:54:00), otherwise report Randomized / Local MAC
-            if (_vendors.TryGetValue(hex[..6], out string? knownLocal))
+            if (TryLookupPrefix(hex, out string knownLocal))
                 return knownLocal;
             return "Unknown (Locally Administered / Randomized MAC)";
         }
 
-        if (hex.Length >= 9 && _vendors.TryGetValue(hex[..9], out string? vendor36))
-            return vendor36;
-
-        if (hex.Length >= 7 && _vendors.TryGetValue(hex[..7], out string? vendor28))
-            return vendor28;
-
-        if (_vendors.TryGetValue(hex[..6], out string? vendor24))
-            return vendor24;
+        if (TryLookupPrefix(hex, out string vendor))
+            return vendor;
 
         return "Unknown";
+    }
+
+    private bool TryLookupPrefix(string hex, out string vendor)
+    {
+        if (hex.Length >= 9 && _vendors.TryGetValue(hex[..9], out string? v36))
+        {
+            vendor = v36;
+            return true;
+        }
+        if (hex.Length >= 7 && _vendors.TryGetValue(hex[..7], out string? v28))
+        {
+            vendor = v28;
+            return true;
+        }
+        if (_vendors.TryGetValue(hex[..6], out string? v24))
+        {
+            vendor = v24;
+            return true;
+        }
+        vendor = string.Empty;
+        return false;
     }
 
     public void LoadInitialDatabase()
@@ -96,13 +119,16 @@ public sealed class OuiLookupService
         if (!File.Exists(sourceFilePath))
             throw new FileNotFoundException("Selected OUI database file was not found.", sourceFilePath);
 
-        string content = await File.ReadAllTextAsync(sourceFilePath, ct);
+        var fileInfo = new FileInfo(sourceFilePath);
+        if (fileInfo.Length > MaxDownloadBytes)
+            throw new InvalidDataException($"OUI file exceeds the maximum supported size ({MaxDownloadBytes / (1024 * 1024)} MB).");
+
+        string content = await File.ReadAllTextAsync(sourceFilePath, ct).ConfigureAwait(false);
         int count = ParseAndMergeContent(content);
         if (count == 0)
             throw new InvalidDataException("No valid OUI entries were found in the selected file. Supported formats: IEEE oui.csv, IEEE oui.txt, or Wireshark manuf.");
 
-        Directory.CreateDirectory(Path.GetDirectoryName(_localOuiFilePath)!);
-        await File.WriteAllTextAsync(_localOuiFilePath, content, Encoding.UTF8, ct);
+        await AppDataPaths.WriteAllTextAtomicAsync(_localOuiFilePath, content, Encoding.UTF8, ct).ConfigureAwait(false);
         _lastUpdatedUtc = DateTimeOffset.UtcNow;
         _logger.Info("OUI", $"Imported {count} OUI entries from '{sourceFilePath}'.");
         return count;
@@ -112,32 +138,55 @@ public sealed class OuiLookupService
     {
         using var client = handler is null ? new HttpClient() : new HttpClient(handler, disposeHandler: false);
         client.Timeout = TimeSpan.FromSeconds(45);
-        client.DefaultRequestHeaders.UserAgent.ParseAdd("WinArpExplorer/1.0 (+https://standards-oui.ieee.org/)");
+        client.DefaultRequestHeaders.UserAgent.ParseAdd("H-arpscan/1.0 (+https://standards-oui.ieee.org/)");
 
-        string csv = await client.GetStringAsync(OfficialIeeeOuiCsvUrl, ct);
+        using HttpResponseMessage response = await client
+            .GetAsync(OfficialIeeeOuiCsvUrl, HttpCompletionOption.ResponseHeadersRead, ct)
+            .ConfigureAwait(false);
+        response.EnsureSuccessStatusCode();
+
+        if (response.Content.Headers.ContentLength is long contentLen && contentLen > MaxDownloadBytes)
+            throw new InvalidDataException($"Remote IEEE OUI response exceeds maximum allowed size ({MaxDownloadBytes / (1024 * 1024)} MB).");
+
+        await using Stream stream = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
+        string csv = await ReadUtf8BoundedAsync(stream, MaxDownloadBytes, ct).ConfigureAwait(false);
+
         int count = ParseAndMergeContent(csv);
         if (count < 100)
             throw new InvalidDataException("Downloaded IEEE OUI CSV appears incomplete or invalid.");
 
-        Directory.CreateDirectory(Path.GetDirectoryName(_localOuiFilePath)!);
-        await File.WriteAllTextAsync(_localOuiFilePath, csv, Encoding.UTF8, ct);
+        await AppDataPaths.WriteAllTextAtomicAsync(_localOuiFilePath, csv, Encoding.UTF8, ct).ConfigureAwait(false);
         _lastUpdatedUtc = DateTimeOffset.UtcNow;
         _logger.Info("OUI", $"Updated OUI database from official IEEE CSV ({count} entries).");
         return count;
     }
 
+    private static async Task<string> ReadUtf8BoundedAsync(Stream stream, int maxBytes, CancellationToken ct)
+    {
+        using var ms = new MemoryStream();
+        byte[] buffer = new byte[16 * 1024];
+        long total = 0;
+        int read;
+        while ((read = await stream.ReadAsync(buffer, ct).ConfigureAwait(false)) > 0)
+        {
+            total += read;
+            if (total > maxBytes)
+                throw new InvalidDataException($"Downloaded OUI file exceeded the maximum allowed size ({maxBytes / (1024 * 1024)} MB).");
+            ms.Write(buffer, 0, read);
+        }
+        return Encoding.UTF8.GetString(ms.GetBuffer(), 0, (int)ms.Length);
+    }
+
     public int ParseAndMergeContent(string content)
     {
         int added = 0;
-        using var reader = new StringReader(content);
-        string? line;
-        while ((line = reader.ReadLine()) is not null)
+        foreach (string record in ReadCsvAwareRecords(content))
         {
-            if (string.IsNullOrWhiteSpace(line) || line.StartsWith('#'))
+            if (string.IsNullOrWhiteSpace(record) || record.StartsWith('#'))
                 continue;
 
             // Format 1: IEEE CSV -> Registry,Assignment,Organization Name,Organization Address
-            if (TryParseIeeeCsvLine(line, out string prefix, out string org))
+            if (TryParseIeeeCsvLine(record, out string prefix, out string org))
             {
                 _vendors[prefix] = org;
                 added++;
@@ -145,7 +194,7 @@ public sealed class OuiLookupService
             }
 
             // Format 2: IEEE oui.txt -> "00-11-22   (hex)		Vendor Name" or "001122     (base 16)		Vendor Name"
-            if (TryParseIeeeTxtLine(line, out prefix, out org))
+            if (TryParseIeeeTxtLine(record, out prefix, out org))
             {
                 _vendors[prefix] = org;
                 added++;
@@ -153,7 +202,7 @@ public sealed class OuiLookupService
             }
 
             // Format 3: Wireshark manuf -> "00:11:22\tVendorShort\tVendor Full"
-            if (TryParseManufLine(line, out prefix, out org))
+            if (TryParseManufLine(record, out prefix, out org))
             {
                 _vendors[prefix] = org;
                 added++;
@@ -161,6 +210,45 @@ public sealed class OuiLookupService
         }
 
         return added;
+    }
+
+    private static IEnumerable<string> ReadCsvAwareRecords(string content)
+    {
+        if (string.IsNullOrEmpty(content))
+            yield break;
+
+        var current = new StringBuilder();
+        bool inQuotes = false;
+
+        for (int i = 0; i < content.Length; i++)
+        {
+            char c = content[i];
+            if (c == '"')
+            {
+                if (inQuotes && i + 1 < content.Length && content[i + 1] == '"')
+                {
+                    current.Append('"');
+                    i++;
+                    continue;
+                }
+                inQuotes = !inQuotes;
+                current.Append(c);
+            }
+            else if ((c == '\n' || c == '\r') && !inQuotes)
+            {
+                if (c == '\r' && i + 1 < content.Length && content[i + 1] == '\n')
+                    i++;
+                yield return current.ToString();
+                current.Clear();
+            }
+            else
+            {
+                current.Append(c);
+            }
+        }
+
+        if (current.Length > 0)
+            yield return current.ToString();
     }
 
     private int ParseAndMergeFile(string path)
@@ -193,8 +281,10 @@ public sealed class OuiLookupService
         if (cols.Count < 3)
             return false;
 
-        string assignment = NormalizeHex(cols[1]);
-        string orgName = cols[2].Trim();
+        if (!TryNormalizePrefixHex(cols[1], out string assignment))
+            return false;
+
+        string orgName = cols[2].Replace('\r', ' ').Replace('\n', ' ').Trim();
         if (assignment.Length is not (6 or 7 or 9) || string.IsNullOrWhiteSpace(orgName))
             return false;
 
@@ -217,7 +307,9 @@ public sealed class OuiLookupService
         }
         if (marker <= 0) return false;
 
-        string rawPrefix = NormalizeHex(line[..marker]);
+        if (!TryNormalizePrefixHex(line[..marker], out string rawPrefix))
+            return false;
+
         string rawOrg = line[(marker + markerLen)..].Trim();
         if (rawPrefix.Length is not (6 or 7 or 9) || string.IsNullOrWhiteSpace(rawOrg))
             return false;
@@ -234,8 +326,11 @@ public sealed class OuiLookupService
         string[] parts = line.Split('\t', StringSplitOptions.RemoveEmptyEntries);
         if (parts.Length < 2) return false;
 
-        string rawPrefix = NormalizeHex(parts[0].Split('/')[0]);
-        if (rawPrefix.Length != 6) return false;
+        if (!TryNormalizePrefixHex(parts[0].Split('/')[0], out string rawPrefix))
+            return false;
+
+        if (rawPrefix.Length is not (6 or 7 or 9))
+            return false;
 
         prefix = rawPrefix;
         org = (parts.Length >= 3 ? parts[2] : parts[1]).Trim();
@@ -277,20 +372,40 @@ public sealed class OuiLookupService
         return result;
     }
 
-    private static string NormalizeHex(string input)
+    /// <summary>
+    /// Strictly normalizes a MAC/OUI prefix without unbounded stackalloc (prevents StackOverflowException).
+    /// Rejects strings containing non-hex characters other than standard separators (:, -, ., whitespace).
+    /// </summary>
+    private static bool TryNormalizePrefixHex(string input, out string hex)
     {
-        Span<char> buf = stackalloc char[input.Length];
-        int n = 0;
+        hex = string.Empty;
+        if (string.IsNullOrWhiteSpace(input) || input.Length > MaxPrefixFieldLength)
+            return false;
+
+        var sb = new StringBuilder(12);
         foreach (char c in input)
         {
             if ((c >= '0' && c <= '9') ||
                 (c >= 'a' && c <= 'f') ||
                 (c >= 'A' && c <= 'F'))
             {
-                buf[n++] = char.ToUpperInvariant(c);
+                sb.Append(char.ToUpperInvariant(c));
+            }
+            else if (c is ':' or '-' or '.' or ' ' or '\t')
+            {
+                // Valid MAC/OUI separator
+            }
+            else
+            {
+                return false;
             }
         }
-        return new string(buf[..n]);
+
+        if (sb.Length == 0)
+            return false;
+
+        hex = sb.ToString();
+        return true;
     }
 
     private static bool TryGetFirstByte(string hex, out byte b)

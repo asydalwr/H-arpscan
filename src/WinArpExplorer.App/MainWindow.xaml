@@ -192,7 +192,7 @@
                                 <TextBlock Text="AR / EN" FontWeight="SemiBold"/>
                             </Button>
                             <Button Style="{StaticResource ModernBtn}" Command="{Binding ToggleThemeCommand}" Margin="2">
-                                <TextBlock Text="Theme" FontWeight="SemiBold"/>
+                                <TextBlock Text="{DynamicResource BtnThemeToggle}" FontWeight="SemiBold"/>
                             </Button>
                         </UniformGrid>
                     </StackPanel>
@@ -398,7 +398,10 @@
                                     </TextBlock>
                                     <Slider Minimum="10" Maximum="1000" TickFrequency="50" Value="{Binding PacketsPerSecond}" Margin="0,6,0,0"/>
                                 </StackPanel>
-                                <CheckBox Grid.Column="3" Content="{DynamicResource LblReverseDns}" IsChecked="{Binding EnableReverseDns}" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" Margin="0,0,14,0"/>
+                                <StackPanel Grid.Column="3" VerticalAlignment="Center" Margin="0,0,14,0">
+                                    <CheckBox Content="{DynamicResource LblReverseDns}" IsChecked="{Binding EnableReverseDns}" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                    <CheckBox Content="{DynamicResource LblStrictConflicts}" IsChecked="{Binding StrictConflictAudit}" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,4,0,0" FontSize="11"/>
+                                </StackPanel>
                                 <StackPanel Grid.Column="4" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
                                     <Button Content="{DynamicResource LblPresetQuick}" Command="{Binding ApplyQuickPresetCommand}" Style="{StaticResource ModernBtn}" Margin="0,0,6,0"/>
                                     <Button Content="{DynamicResource LblPresetDetailed}" Command="{Binding ApplyDetailedPresetCommand}" Style="{StaticResource ModernBtn}" Margin="0,0,6,0"/>
@@ -535,24 +538,24 @@
 
                     <DataGrid Grid.Row="1" ItemsSource="{Binding Adapters}" SelectedItem="{Binding SelectedAdapter}" Style="{StaticResource ModernGrid}">
                         <DataGrid.Columns>
-                            <DataGridTemplateColumn Header="Ready" Width="70">
+                            <DataGridTemplateColumn Header="{DynamicResource ColReady}" Width="70">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
                                         <Ellipse Width="10" Height="10" Fill="{Binding IsSuitableForArpScan, Converter={StaticResource SuitBrush}}"/>
                                     </DataTemplate>
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
-                            <DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="170"/>
-                            <DataGridTextColumn Header="Type" Binding="{Binding ConnectionType}" Width="90"/>
-                            <DataGridTextColumn Header="Status" Binding="{Binding OperationalStatus}" Width="100"/>
-                            <DataGridTextColumn Header="Manufacturer" Binding="{Binding Manufacturer}" Width="180"/>
+                            <DataGridTextColumn Header="{DynamicResource ColName}" Binding="{Binding Name}" Width="170"/>
+                            <DataGridTextColumn Header="{DynamicResource ColType}" Binding="{Binding ConnectionType}" Width="90"/>
+                            <DataGridTextColumn Header="{DynamicResource ColStatus}" Binding="{Binding OperationalStatus}" Width="100"/>
+                            <DataGridTextColumn Header="{DynamicResource ColManufacturer}" Binding="{Binding Manufacturer}" Width="180"/>
                             <DataGridTextColumn Header="MAC" Binding="{Binding MacAddress}" Width="140"/>
                             <DataGridTextColumn Header="IPv4" Binding="{Binding IPv4Display}" Width="120"/>
-                            <DataGridTextColumn Header="Mask" Binding="{Binding SubnetMaskDisplay}" Width="120"/>
-                            <DataGridTextColumn Header="Gateway" Binding="{Binding GatewayDisplay}" Width="120"/>
-                            <DataGridTextColumn Header="Speed" Binding="{Binding SpeedDisplay}" Width="90"/>
-                            <DataGridTextColumn Header="Description" Binding="{Binding Description}" Width="240"/>
-                            <DataGridTextColumn Header="Npcap ID" Binding="{Binding NpcapDeviceName}" Width="280"/>
+                            <DataGridTextColumn Header="{DynamicResource ColMask}" Binding="{Binding SubnetMaskDisplay}" Width="120"/>
+                            <DataGridTextColumn Header="{DynamicResource ColGateway}" Binding="{Binding GatewayDisplay}" Width="120"/>
+                            <DataGridTextColumn Header="{DynamicResource ColSpeed}" Binding="{Binding SpeedDisplay}" Width="90"/>
+                            <DataGridTextColumn Header="{DynamicResource ColDescription}" Binding="{Binding Description}" Width="240"/>
+                            <DataGridTextColumn Header="{DynamicResource ColNpcapId}" Binding="{Binding NpcapDeviceName}" Width="280"/>
                         </DataGrid.Columns>
                     </DataGrid>
 
@@ -576,8 +579,8 @@
 
                     <DockPanel Grid.Row="0" Margin="0,0,0,10">
                         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                            <Button Content="Refresh" Command="{Binding RefreshHistoryCommand}" Style="{StaticResource ModernBtn}" Margin="0,0,8,0"/>
-                            <Button Content="Delete Selected" Command="{Binding DeleteHistorySessionCommand}" Style="{StaticResource DangerBtn}"/>
+                            <Button Content="{DynamicResource BtnRefresh}" Command="{Binding RefreshHistoryCommand}" Style="{StaticResource ModernBtn}" Margin="0,0,8,0"/>
+                            <Button Content="{DynamicResource BtnDeleteSelected}" Command="{Binding DeleteHistorySessionCommand}" Style="{StaticResource DangerBtn}"/>
                         </StackPanel>
                         <TextBlock Text="{DynamicResource NavHistory}" FontSize="20" FontWeight="Bold" VerticalAlignment="Center"/>
                     </DockPanel>
@@ -585,15 +588,15 @@
                     <DataGrid Grid.Row="1" ItemsSource="{Binding ScanHistory}" SelectedItem="{Binding SelectedHistorySession}" Style="{StaticResource ModernGrid}" Margin="0,0,0,10">
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="#" Binding="{Binding Id}" Width="55"/>
-                            <DataGridTextColumn Header="Started (UTC)" Binding="{Binding StartedAtUtc}" Width="190"/>
-                            <DataGridTextColumn Header="Adapter" Binding="{Binding AdapterName}" Width="160"/>
-                            <DataGridTextColumn Header="Target" Binding="{Binding TargetRange}" Width="150"/>
-                            <DataGridTextColumn Header="Found" Binding="{Binding DevicesFound}" Width="80"/>
-                            <DataGridTextColumn Header="Scanned" Binding="{Binding TotalTargetsScanned}" Width="80"/>
-                            <DataGridTextColumn Header="Conflicts" Binding="{Binding ConflictsFound}" Width="80"/>
-                            <DataGridTextColumn Header="New" Binding="{Binding NewDevicesCount}" Width="70"/>
-                            <DataGridTextColumn Header="Disappeared" Binding="{Binding DisappearedDevicesCount}" Width="95"/>
-                            <DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="110"/>
+                            <DataGridTextColumn Header="{DynamicResource ColStartedUtc}" Binding="{Binding StartedAtUtc}" Width="190"/>
+                            <DataGridTextColumn Header="{DynamicResource ColInterface}" Binding="{Binding AdapterName}" Width="160"/>
+                            <DataGridTextColumn Header="{DynamicResource ColTarget}" Binding="{Binding TargetRange}" Width="150"/>
+                            <DataGridTextColumn Header="{DynamicResource ColFound}" Binding="{Binding DevicesFound}" Width="80"/>
+                            <DataGridTextColumn Header="{DynamicResource ColScanned}" Binding="{Binding TotalTargetsScanned}" Width="80"/>
+                            <DataGridTextColumn Header="{DynamicResource ColConflicts}" Binding="{Binding ConflictsFound}" Width="80"/>
+                            <DataGridTextColumn Header="{DynamicResource ColNew}" Binding="{Binding NewDevicesCount}" Width="70"/>
+                            <DataGridTextColumn Header="{DynamicResource ColDisappeared}" Binding="{Binding DisappearedDevicesCount}" Width="95"/>
+                            <DataGridTextColumn Header="{DynamicResource ColStatus}" Binding="{Binding Status}" Width="110"/>
                         </DataGrid.Columns>
                     </DataGrid>
 
@@ -617,18 +620,18 @@
 
                         <Border Style="{StaticResource CardStyle}" Margin="0,0,0,14">
                             <StackPanel>
-                                <TextBlock Text="IEEE OUI Local Database" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,8"/>
+                                <TextBlock Text="{DynamicResource LblOuiDbTitle}" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,8"/>
                                 <UniformGrid Columns="3" Margin="0,0,0,12">
                                     <StackPanel>
-                                        <TextBlock Text="Loaded OUI Prefixes" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                        <TextBlock Text="{DynamicResource LblOuiLoaded}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}"/>
                                         <TextBlock Text="{Binding OuiEntryCount}" FontSize="20" FontWeight="Bold" Foreground="{DynamicResource AccentBrush}"/>
                                     </StackPanel>
                                     <StackPanel>
-                                        <TextBlock Text="Last Updated" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                        <TextBlock Text="{DynamicResource LblOuiLastUpdated}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}"/>
                                         <TextBlock Text="{Binding OuiLastUpdatedDisplay}" FontSize="15" FontWeight="SemiBold"/>
                                     </StackPanel>
                                     <StackPanel>
-                                        <TextBlock Text="Active Source" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                        <TextBlock Text="{DynamicResource LblOuiActiveSource}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}"/>
                                         <TextBlock Text="{Binding OuiSourcePath}" FontSize="12" TextWrapping="Wrap"/>
                                     </StackPanel>
                                 </UniformGrid>
@@ -641,10 +644,10 @@
 
                         <Border Style="{StaticResource CardStyle}" Margin="0,0,0,14">
                             <StackPanel>
-                                <TextBlock Text="MAC / OUI Vendor Lookup" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,8"/>
+                                <TextBlock Text="{DynamicResource LblOuiLookupTitle}" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,8"/>
                                 <StackPanel Orientation="Horizontal">
                                     <TextBox Text="{Binding OuiLookupInput, UpdateSourceTrigger=PropertyChanged}" Width="240" Style="{StaticResource ModernInput}" FlowDirection="LeftToRight" Margin="0,0,10,0"/>
-                                    <Button Content="Lookup" Command="{Binding LookupOuiCommand}" Style="{StaticResource PrimaryBtn}" Margin="0,0,14,0"/>
+                                    <Button Content="{DynamicResource BtnLookup}" Command="{Binding LookupOuiCommand}" Style="{StaticResource PrimaryBtn}" Margin="0,0,14,0"/>
                                     <TextBlock Text="{Binding OuiLookupOutput}" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center"/>
                                 </StackPanel>
                             </StackPanel>
@@ -652,7 +655,7 @@
 
                         <Border Style="{StaticResource CardStyle}">
                             <StackPanel>
-                                <TextBlock Text="Export Current / Selected Scan Results" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,10"/>
+                                <TextBlock Text="{DynamicResource LblExportTitle}" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,10"/>
                                 <StackPanel Orientation="Horizontal">
                                     <Button Content="{DynamicResource BtnExportCsv}" Command="{Binding ExportCsvCommand}" Style="{StaticResource PrimaryBtn}" Margin="0,0,10,0"/>
                                     <Button Content="{DynamicResource BtnExportJson}" Command="{Binding ExportJsonCommand}" Style="{StaticResource ModernBtn}" Margin="0,0,10,0"/>
@@ -676,28 +679,28 @@
                         <StackPanel>
                             <DockPanel Margin="0,0,0,8">
                                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                                    <Button Content="Refresh Check" Command="{Binding RefreshDiagnosticsCommand}" Style="{StaticResource ModernBtn}" Margin="0,0,8,0"/>
+                                    <Button Content="{DynamicResource BtnRefreshCheck}" Command="{Binding RefreshDiagnosticsCommand}" Style="{StaticResource ModernBtn}" Margin="0,0,8,0"/>
                                     <Button Content="{DynamicResource BtnElevate}" Command="{Binding RestartAsAdminCommand}" Style="{StaticResource PrimaryBtn}" Margin="0,0,8,0"/>
                                     <Button Content="{DynamicResource BtnDownloadNpcap}" Command="{Binding OpenNpcapDownloadCommand}" Style="{StaticResource ModernBtn}"/>
                                 </StackPanel>
-                                <TextBlock Text="Npcap &amp; Privilege Diagnostics" FontSize="17" FontWeight="Bold" VerticalAlignment="Center"/>
+                                <TextBlock Text="{DynamicResource LblDiagTitle}" FontSize="17" FontWeight="Bold" VerticalAlignment="Center"/>
                             </DockPanel>
 
                             <UniformGrid Columns="4" Margin="0,6,0,8">
                                 <StackPanel Margin="0,4">
-                                    <TextBlock Text="Npcap Installed" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                    <TextBlock Text="{DynamicResource LblNpcapInstalled}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}"/>
                                     <TextBlock Text="{Binding NpcapStatus.IsInstalled}" FontWeight="SemiBold"/>
                                 </StackPanel>
                                 <StackPanel Margin="0,4">
-                                    <TextBlock Text="Driver Service" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                    <TextBlock Text="{DynamicResource LblDriverService}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}"/>
                                     <TextBlock Text="{Binding NpcapStatus.ServiceState}" FontWeight="SemiBold"/>
                                 </StackPanel>
                                 <StackPanel Margin="0,4">
-                                    <TextBlock Text="DLL Version" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                    <TextBlock Text="{DynamicResource LblDllVersion}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}"/>
                                     <TextBlock Text="{Binding NpcapStatus.Version}" FontWeight="SemiBold"/>
                                 </StackPanel>
                                 <StackPanel Margin="0,4">
-                                    <TextBlock Text="AdminOnly / IsAdmin" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                    <TextBlock Text="{DynamicResource LblAdminOnlyPair}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}"/>
                                     <TextBlock FontWeight="SemiBold">
                                         <Run Text="{Binding NpcapStatus.AdminOnlyMode}"/>
                                         <Run Text=" / "/>
@@ -728,10 +731,10 @@
 
                     <DataGrid Grid.Row="2" ItemsSource="{Binding LogEntries}" Style="{StaticResource ModernGrid}">
                         <DataGrid.Columns>
-                            <DataGridTextColumn Header="Time (UTC)" Binding="{Binding TimestampUtc}" Width="190"/>
-                            <DataGridTextColumn Header="Level" Binding="{Binding Severity}" Width="80"/>
-                            <DataGridTextColumn Header="Category" Binding="{Binding Category}" Width="110"/>
-                            <DataGridTextColumn Header="Message" Binding="{Binding Message}" Width="*"/>
+                            <DataGridTextColumn Header="{DynamicResource ColTimeUtc}" Binding="{Binding TimestampUtc}" Width="190"/>
+                            <DataGridTextColumn Header="{DynamicResource ColLevel}" Binding="{Binding Severity}" Width="80"/>
+                            <DataGridTextColumn Header="{DynamicResource ColCategory}" Binding="{Binding Category}" Width="110"/>
+                            <DataGridTextColumn Header="{DynamicResource ColMessage}" Binding="{Binding Message}" Width="*"/>
                         </DataGrid.Columns>
                     </DataGrid>
                 </Grid>
@@ -752,7 +755,7 @@
 
                             <Border Style="{StaticResource CardStyle}" Margin="0,0,0,14" Padding="20">
                                 <StackPanel>
-                                    <TextBlock Text="Developer &amp; Contact Information / معلومات المطور والتواصل" FontSize="16" FontWeight="Bold" Margin="0,0,0,14"/>
+                                    <TextBlock Text="{DynamicResource LblDevInfoTitle}" FontSize="16" FontWeight="Bold" Margin="0,0,0,14"/>
 
                                     <Grid Margin="0,0,0,10">
                                         <Grid.ColumnDefinitions>
@@ -769,28 +772,28 @@
                                             <RowDefinition Height="Auto"/>
                                         </Grid.RowDefinitions>
 
-                                        <TextBlock Grid.Row="0" Grid.Column="0" Text="Developer:" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,8"/>
+                                        <TextBlock Grid.Row="0" Grid.Column="0" Text="{DynamicResource LblDeveloper}" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,8"/>
                                         <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding DeveloperName}" FontWeight="Bold" FontSize="14" VerticalAlignment="Center" Margin="0,8"/>
 
                                         <TextBlock Grid.Row="1" Grid.Column="0" Text="GitHub:" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,8"/>
                                         <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding DeveloperGitHubUrl}" FontFamily="Consolas" FlowDirection="LeftToRight" VerticalAlignment="Center" Margin="0,8"/>
-                                        <Button Grid.Row="1" Grid.Column="2" Content="Open GitHub" Command="{Binding OpenGitHubCommand}" Style="{StaticResource PrimaryBtn}" Margin="8,4"/>
+                                        <Button Grid.Row="1" Grid.Column="2" Content="{DynamicResource BtnOpenGitHub}" Command="{Binding OpenGitHubCommand}" Style="{StaticResource PrimaryBtn}" Margin="8,4"/>
 
-                                        <TextBlock Grid.Row="2" Grid.Column="0" Text="Phone / WhatsApp:" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,8"/>
+                                        <TextBlock Grid.Row="2" Grid.Column="0" Text="{DynamicResource LblPhone}" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,8"/>
                                         <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding DeveloperPhone}" FontFamily="Consolas" FlowDirection="LeftToRight" VerticalAlignment="Center" Margin="0,8"/>
-                                        <Button Grid.Row="2" Grid.Column="2" Content="Copy Phone" Command="{Binding CopyPhoneCommand}" Style="{StaticResource ModernBtn}" Margin="8,4"/>
+                                        <Button Grid.Row="2" Grid.Column="2" Content="{DynamicResource BtnCopyPhone}" Command="{Binding CopyPhoneCommand}" Style="{StaticResource ModernBtn}" Margin="8,4"/>
 
                                         <TextBlock Grid.Row="3" Grid.Column="0" Text="Telegram:" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,8"/>
                                         <TextBlock Grid.Row="3" Grid.Column="1" Text="@riv_m4" FontFamily="Consolas" FlowDirection="LeftToRight" VerticalAlignment="Center" Margin="0,8"/>
-                                        <Button Grid.Row="3" Grid.Column="2" Content="Open Telegram" Command="{Binding OpenTelegramCommand}" Style="{StaticResource ModernBtn}" Margin="8,4"/>
+                                        <Button Grid.Row="3" Grid.Column="2" Content="{DynamicResource BtnOpenTelegram}" Command="{Binding OpenTelegramCommand}" Style="{StaticResource ModernBtn}" Margin="8,4"/>
 
                                         <TextBlock Grid.Row="4" Grid.Column="0" Text="Instagram:" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,8"/>
                                         <TextBlock Grid.Row="4" Grid.Column="1" Text="@riv.m4" FontFamily="Consolas" FlowDirection="LeftToRight" VerticalAlignment="Center" Margin="0,8"/>
-                                        <Button Grid.Row="4" Grid.Column="2" Content="Open Instagram" Command="{Binding OpenInstagramCommand}" Style="{StaticResource ModernBtn}" Margin="8,4"/>
+                                        <Button Grid.Row="4" Grid.Column="2" Content="{DynamicResource BtnOpenInstagram}" Command="{Binding OpenInstagramCommand}" Style="{StaticResource ModernBtn}" Margin="8,4"/>
 
                                         <TextBlock Grid.Row="5" Grid.Column="0" Text="Facebook:" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,8"/>
                                         <TextBlock Grid.Row="5" Grid.Column="1" Text="riv.m4" FontFamily="Consolas" FlowDirection="LeftToRight" VerticalAlignment="Center" Margin="0,8"/>
-                                        <Button Grid.Row="5" Grid.Column="2" Content="Open Facebook" Command="{Binding OpenFacebookCommand}" Style="{StaticResource ModernBtn}" Margin="8,4"/>
+                                        <Button Grid.Row="5" Grid.Column="2" Content="{DynamicResource BtnOpenFacebook}" Command="{Binding OpenFacebookCommand}" Style="{StaticResource ModernBtn}" Margin="8,4"/>
                                     </Grid>
                                 </StackPanel>
                             </Border>

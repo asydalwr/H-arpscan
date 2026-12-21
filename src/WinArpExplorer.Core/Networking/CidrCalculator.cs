@@ -43,7 +43,7 @@ public static class CidrCalculator
                 return false;
             if (parts[i].Length > 1 && parts[i][0] == '0')
                 return false;
-            if (!byte.TryParse(parts[i], out byte octet))
+            if (!byte.TryParse(parts[i], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out byte octet))
                 return false;
             bytes[i] = octet;
         }
@@ -131,6 +131,11 @@ public static class CidrCalculator
         int largeRangeThreshold = DefaultLargeRangeWarningThreshold,
         int maxAllowedHosts = DefaultMaxAllowedHosts)
     {
+        if (maxAllowedHosts <= 0)
+        {
+            return Fail("INVALID_LIMIT", "Maximum allowed hosts limit must be a positive integer.");
+        }
+
         if (string.IsNullOrWhiteSpace(cidr))
         {
             return Fail("EMPTY_CIDR", "CIDR value cannot be empty.");
@@ -139,7 +144,7 @@ public static class CidrCalculator
         string[] parts = cidr.Trim().Split('/');
         if (parts.Length != 2 ||
             !TryParseStrictIPv4(parts[0], out var ip) ||
-            !int.TryParse(parts[1], out int prefix) ||
+            !int.TryParse(parts[1], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int prefix) ||
             prefix < 0 || prefix > 32)
         {
             return Fail("INVALID_CIDR", $"Invalid CIDR notation: '{cidr}'. Expected format like 192.168.1.0/24.");
@@ -214,6 +219,11 @@ public static class CidrCalculator
         int largeRangeThreshold = DefaultLargeRangeWarningThreshold,
         int maxAllowedHosts = DefaultMaxAllowedHosts)
     {
+        if (maxAllowedHosts <= 0)
+        {
+            return Fail("INVALID_LIMIT", "Maximum allowed hosts limit must be a positive integer.");
+        }
+
         if (!TryParseStrictIPv4(startIpText, out var startIp) ||
             !TryParseStrictIPv4(endIpText, out var endIp))
         {
@@ -328,6 +338,25 @@ public static class CidrCalculator
             outsideSubnet = true;
         }
 
+        // Never allow non-private internet scanning outside the adapter's directly connected subnet.
+        if (result.IsPublicRange && outsideSubnet)
+        {
+            return new TargetCalculationResult
+            {
+                IsSuccess = false,
+                ErrorCode = "PUBLIC_INTERNET_BLOCKED",
+                ErrorMessage = "Scanning public internet ranges outside the adapter's directly connected subnet is disallowed.",
+                NetworkAddress = result.NetworkAddress,
+                BroadcastAddress = result.BroadcastAddress,
+                PrefixLength = result.PrefixLength,
+                NormalizedRangeDisplay = result.NormalizedRangeDisplay,
+                Targets = Array.Empty<IPAddress>(),
+                IsLargeRange = result.IsLargeRange,
+                IsOutsideAdapterSubnet = true,
+                IsPublicRange = true
+            };
+        }
+
         if ((outsideSubnet || result.IsPublicRange) &&
             config.ScopeMode != ScanScopeMode.AutoLocalSubnet &&
             !config.AllowOutOfSubnetWithConfirmation)
@@ -348,12 +377,6 @@ public static class CidrCalculator
                 IsOutsideAdapterSubnet = outsideSubnet,
                 IsPublicRange = result.IsPublicRange
             };
-        }
-
-        // Never allow non-private internet scanning even with manual override unless directly on adapter subnet.
-        if (result.IsPublicRange && outsideSubnet)
-        {
-            return Fail("PUBLIC_INTERNET_BLOCKED", "Scanning public internet ranges outside the adapter's directly connected subnet is disallowed.");
         }
 
         return new TargetCalculationResult
@@ -380,7 +403,16 @@ public static class CidrCalculator
             return Fail("NO_ADAPTER_IPV4", $"Adapter '{adapter.Name}' does not have an IPv4 address and subnet mask.");
         }
 
-        int prefix = SubnetMaskToPrefixLength(adapter.SubnetMask);
+        int prefix;
+        try
+        {
+            prefix = SubnetMaskToPrefixLength(adapter.SubnetMask);
+        }
+        catch (ArgumentException ex)
+        {
+            return Fail("INVALID_SUBNET_MASK", ex.Message);
+        }
+
         var net = GetNetworkAddress(adapter.IPv4Address, prefix);
         return CalculateFromCidr($"{net}/{prefix}", largeRangeThreshold, maxAllowedHosts);
     }

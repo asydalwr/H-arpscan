@@ -113,7 +113,7 @@ public sealed class NpcapDiagnosticsService
             if (adminOnly && !isAdmin)
             {
                 diagCode = "ELEVATION_REQUIRED";
-                diagMsg = "Npcap is configured in 'Restrict Npcap driver's access to Administrators only' mode. Run WinARP Explorer as Administrator to capture and send ARP packets.";
+                diagMsg = "Npcap is configured in 'Restrict Npcap driver's access to Administrators only' mode. Run H-arpscan as Administrator to capture and send ARP packets.";
             }
             else
             {
@@ -169,6 +169,8 @@ public sealed class NpcapDiagnosticsService
     {
         if (!OperatingSystem.IsWindows()) return;
 
+        bool foundAdminOnly = false;
+        bool foundCompat = false;
         string[] keys = { @"SOFTWARE\WOW6432Node\Npcap", @"SOFTWARE\Npcap" };
         foreach (string subKey in keys)
         {
@@ -176,11 +178,23 @@ public sealed class NpcapDiagnosticsService
             {
                 using var key = Registry.LocalMachine.OpenSubKey(subKey);
                 if (key is null) continue;
-                if (key.GetValue("AdminOnly") is int ao) adminOnly = ao != 0;
-                if (key.GetValue("WinPcapCompatible") is int wc) winPcapCompat = wc != 0;
-                return;
+                if (!foundAdminOnly && key.GetValue("AdminOnly") is int ao)
+                {
+                    adminOnly = ao != 0;
+                    foundAdminOnly = true;
+                }
+                if (!foundCompat && key.GetValue("WinPcapCompatible") is int wc)
+                {
+                    winPcapCompat = wc != 0;
+                    foundCompat = true;
+                }
+                if (foundAdminOnly && foundCompat)
+                    return;
             }
-            catch { }
+            catch
+            {
+                // Registry key may be restricted or missing
+            }
         }
     }
 
@@ -245,14 +259,18 @@ public sealed class NpcapDiagnosticsService
     }
 
     [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     private static extern IntPtr OpenSCManagerW(string? lpMachineName, string? lpDatabaseName, uint dwDesiredAccess);
 
     [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     private static extern IntPtr OpenServiceW(IntPtr hSCManager, string lpServiceName, uint dwDesiredAccess);
 
     [DllImport("advapi32.dll", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     private static extern bool QueryServiceStatus(IntPtr hService, out SERVICE_STATUS lpServiceStatus);
 
     [DllImport("advapi32.dll", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     private static extern bool CloseServiceHandle(IntPtr hSCObject);
 }

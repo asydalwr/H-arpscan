@@ -9,7 +9,13 @@ $root = Split-Path -Parent $srcDir
 Set-Location $root
 
 $csc = "C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
-$signtool = "C:\Program Files (x86)\Windows Kits\10\bin\10.0.19041.0\x64\signtool.exe"
+$signtool = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin" -Filter "signtool.exe" -Recurse -ErrorAction SilentlyContinue |
+    Where-Object { $_.FullName -like "*\x64\signtool.exe" } |
+    Sort-Object FullName -Descending |
+    Select-Object -First 1 -ExpandProperty FullName
+if (-not $signtool) {
+    throw "signtool.exe (x64) not found under Windows Kits\10\bin. Install the Windows 10/11 SDK."
+}
 $iconPath = Join-Path $root "src\WinArpExplorer.App\Assets\h-arpscan.ico"
 $payloadZip = Join-Path $root "src\HArpscan.Setup\payload.zip"
 $installerDir = Join-Path $root "dist\installer"
@@ -18,6 +24,7 @@ $setupExe = Join-Path $installerDir "setup.exe"
 New-Item -ItemType Directory -Force -Path $installerDir | Out-Null
 
 if (-not $CertThumbprint) {
+    Write-Warning "No -CertThumbprint supplied. Using a self-signed certificate; Windows SmartScreen may show an Unknown Publisher warning on other machines."
     $cert = Get-ChildItem Cert:\CurrentUser\My -CodeSigningCert | Where-Object { $_.Subject -eq "CN=H-arpscan (asydalwr), O=asydalwr" } | Select-Object -First 1
     if (-not $cert) {
         $cert = New-SelfSignedCertificate -Type CodeSigningCert -Subject "CN=H-arpscan (asydalwr), O=asydalwr" -FriendlyName "H-arpscan Code Signing" -CertStoreLocation "Cert:\CurrentUser\My" -HashAlgorithm SHA256 -NotAfter (Get-Date).AddYears(3)

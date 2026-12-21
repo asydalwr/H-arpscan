@@ -76,7 +76,11 @@ public static class ArpPacketCodec
     {
         if (frameBuffer.Length < TotalArpFrameLength)
             throw new ArgumentException($"Frame buffer must be at least {TotalArpFrameLength} bytes.", nameof(frameBuffer));
-        targetIp.TryWriteBytes(frameBuffer.Slice(EthernetHeaderLength + 24, 4), out _);
+        ArgumentNullException.ThrowIfNull(targetIp);
+        if (targetIp.AddressFamily != AddressFamily.InterNetwork)
+            throw new ArgumentException("Target IP must be IPv4.", nameof(targetIp));
+        if (!targetIp.TryWriteBytes(frameBuffer.Slice(EthernetHeaderLength + 24, 4), out int written) || written != 4)
+            throw new ArgumentException("Failed writing IPv4 target address bytes.", nameof(targetIp));
     }
 
     public static bool TryParseArpFrame(ReadOnlySpan<byte> frameBytes, out ArpFrame? frame)
@@ -85,15 +89,20 @@ public static class ArpPacketCodec
         if (frameBytes.Length < TotalArpFrameLength)
             return false;
 
-        ushort etherType = BinaryPrimitives.ReadUInt16BigEndian(frameBytes.Slice(12, 2));
+        int ethTypeOffset = 12;
+        ushort etherType = BinaryPrimitives.ReadUInt16BigEndian(frameBytes.Slice(ethTypeOffset, 2));
         int arpOffset = EthernetHeaderLength;
 
-        if (etherType == EtherTypeVlan)
+        // Support up to 2 VLAN tags (802.1Q 0x8100 and 802.1ad QinQ 0x88A8)
+        int vlanTags = 0;
+        while ((etherType == EtherTypeVlan || etherType == 0x88A8) && vlanTags < 2)
         {
-            if (frameBytes.Length < TotalArpFrameLength + 4)
+            vlanTags++;
+            ethTypeOffset += 4;
+            arpOffset += 4;
+            if (frameBytes.Length < arpOffset + ArpPayloadLength)
                 return false;
-            etherType = BinaryPrimitives.ReadUInt16BigEndian(frameBytes.Slice(16, 2));
-            arpOffset = EthernetHeaderLength + 4;
+            etherType = BinaryPrimitives.ReadUInt16BigEndian(frameBytes.Slice(ethTypeOffset, 2));
         }
 
         if (etherType != EtherTypeArp)
@@ -160,19 +169,46 @@ public static class ArpPacketCodec
         if (string.IsNullOrWhiteSpace(macString))
             return false;
 
-        string cleaned = macString.Trim().Replace(":", "").Replace("-", "").Replace(".", "");
-        if (cleaned.Length != 12)
+        string s = macString.Trim();
+        Span<char> cleaned = stackalloc char[12];
+        if (s.Length == 12)
+        {
+            s.AsSpan().CopyTo(cleaned);
+        }
+        else if (s.Length == 17 && (s[2] == ':' || s[2] == '-'))
+        {
+            char sep = s[2];
+            if (s[5] != sep || s[8] != sep || s[11] != sep || s[14] != sep)
+                return false;
+            for (int i = 0; i < 6; i++)
+            {
+                cleaned[i * 2] = s[i * 3];
+                cleaned[i * 2 + 1] = s[i * 3 + 1];
+            }
+        }
+        else if (s.Length == 14 && s[4] == '.' && s[9] == '.')
+        {
+            s.AsSpan(0, 4).CopyTo(cleaned.Slice(0, 4));
+            s.AsSpan(5, 4).CopyTo(cleaned.Slice(4, 4));
+            s.AsSpan(10, 4).CopyTo(cleaned.Slice(8, 4));
+        }
+        else
+        {
             return false;
+        }
 
         byte[] result = new byte[6];
         for (int i = 0; i < 6; i++)
         {
-            if (!byte.TryParse(cleaned.AsSpan(i * 2, 2), System.Globalization.NumberStyles.HexNumber, null, out byte b))
+            if (!IsHexChar(cleaned[i * 2]) || !IsHexChar(cleaned[i * 2 + 1]))
                 return false;
-            result[i] = b;
+            result[i] = byte.Parse(cleaned.Slice(i * 2, 2), System.Globalization.NumberStyles.AllowHexSpecifier, System.Globalization.CultureInfo.InvariantCulture);
         }
 
         macBytes = result;
         return true;
     }
+
+    private static bool IsHexChar(char c)
+        => (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
 }

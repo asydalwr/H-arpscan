@@ -66,7 +66,7 @@ public sealed class NetworkAdapterService
             }
 
             UnicastIPAddressInformation? ipv4Info = ipProps.UnicastAddresses
-                .Where(u => u.Address.AddressFamily == AddressFamily.InterNetwork)
+                .Where(u => u.Address.AddressFamily == AddressFamily.InterNetwork && !IPAddress.Any.Equals(u.Address))
                 .OrderByDescending(u => !IsApipa(u.Address))
                 .FirstOrDefault();
 
@@ -88,7 +88,10 @@ public sealed class NetworkAdapterService
                     macFormatted = ArpPacketCodec.FormatMac(raw);
                 }
             }
-            catch { }
+            catch (Exception ex)
+            {
+                _logger.Debug("Adapters", $"Unable to read MAC for '{nic.Name}': {ex.Message}");
+            }
 
             AdapterConnectionType connType = ClassifyConnectionType(nic);
             string manufacturer = ResolveAdapterManufacturer(nic.Description, macFormatted);
@@ -138,19 +141,26 @@ public sealed class NetworkAdapterService
 
         if (!string.IsNullOrWhiteSpace(nicId))
         {
+            string normalizedId = nicId.Trim();
+            var exactGuid = npcapDevices.FirstOrDefault(d =>
+                d.Name.EndsWith(normalizedId, StringComparison.OrdinalIgnoreCase) ||
+                d.Name.Equals(@"\Device\NPF_" + normalizedId, StringComparison.OrdinalIgnoreCase));
+            if (exactGuid is not null)
+                return exactGuid;
+
             var byGuid = npcapDevices.FirstOrDefault(d =>
-                d.Name.Contains(nicId, StringComparison.OrdinalIgnoreCase));
+                d.Name.Contains(normalizedId, StringComparison.OrdinalIgnoreCase));
             if (byGuid is not null)
                 return byGuid;
         }
 
         if (!string.IsNullOrWhiteSpace(nicDescription))
         {
-            var byDesc = npcapDevices.FirstOrDefault(d =>
-                !string.IsNullOrWhiteSpace(d.Description) &&
-                d.Description.Contains(nicDescription, StringComparison.OrdinalIgnoreCase));
-            if (byDesc is not null)
-                return byDesc;
+            string normalizedDesc = nicDescription.Trim();
+            var exactDesc = npcapDevices.FirstOrDefault(d =>
+                string.Equals(d.Description?.Trim(), normalizedDesc, StringComparison.OrdinalIgnoreCase));
+            if (exactDesc is not null)
+                return exactDesc;
         }
 
         return null;

@@ -51,9 +51,16 @@ public sealed class NetworkAdapterInfo
         get
         {
             if (IPv4Address is null || SubnetMask is null) return "-";
-            int prefix = WinArpExplorer.Core.Networking.CidrCalculator.SubnetMaskToPrefixLength(SubnetMask);
-            var net = WinArpExplorer.Core.Networking.CidrCalculator.GetNetworkAddress(IPv4Address, prefix);
-            return $"{net}/{prefix}";
+            try
+            {
+                int prefix = WinArpExplorer.Core.Networking.CidrCalculator.SubnetMaskToPrefixLength(SubnetMask);
+                var net = WinArpExplorer.Core.Networking.CidrCalculator.GetNetworkAddress(IPv4Address, prefix);
+                return $"{net}/{prefix}";
+            }
+            catch (ArgumentException)
+            {
+                return $"{IPv4Address} ({SubnetMask})";
+            }
         }
     }
 }
@@ -100,6 +107,10 @@ public sealed class ScanConfiguration
     public int PacketsPerSecond { get; init; } = 250;
     public bool EnableReverseDns { get; init; } = true;
     public bool AllowOutOfSubnetWithConfirmation { get; init; }
+    /// <summary>
+    /// When true, re-probes already discovered hosts on subsequent retry rounds to improve IP conflict detection.
+    /// </summary>
+    public bool ProbeDiscoveredOnRetry { get; init; }
     public string ProfileName { get; init; } = "Default";
 }
 

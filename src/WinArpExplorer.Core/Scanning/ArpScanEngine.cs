@@ -17,6 +17,7 @@ public sealed class ArpScanEngine
     private readonly IAppLogger _logger;
 
     private readonly object _pauseSync = new();
+    private readonly SemaphoreSlim _scanGate = new(1, 1);
     private TaskCompletionSource<bool>? _resumeTcs;
     private volatile bool _isPaused;
 
@@ -83,15 +84,28 @@ public sealed class ArpScanEngine
         ArgumentNullException.ThrowIfNull(config);
         ArgumentNullException.ThrowIfNull(config.Adapter);
 
+        if (!_scanGate.Wait(0))
+            throw new InvalidOperationException("A scan is already running on this ArpScanEngine instance.");
+
         // Run the entire scan pipeline off the caller/UI synchronization context so
         // Npcap open/close, packet sends, and loops never stall the UI thread.
-        return Task.Run(() => ExecuteScanCoreAsync(
-            config,
-            progress,
-            onDeviceDiscoveredOrUpdated,
-            largeRangeThreshold,
-            maxAllowedHosts,
-            cancellationToken), CancellationToken.None);
+        return Task.Run(async () =>
+        {
+            try
+            {
+                return await ExecuteScanCoreAsync(
+                    config,
+                    progress,
+                    onDeviceDiscoveredOrUpdated,
+                    largeRangeThreshold,
+                    maxAllowedHosts,
+                    cancellationToken).ConfigureAwait(false);
+            }
+            finally
+            {
+                _scanGate.Release();
+            }
+        }, CancellationToken.None);
     }
 
     private async Task<ScanExecutionResult> ExecuteScanCoreAsync(
@@ -209,6 +223,9 @@ public sealed class ArpScanEngine
                             if (senderIpNum == localIpNumeric || !targetSet.Contains(senderIpNum))
                                 continue;
 
+                            if (IsInvalidSenderMac(frame.SenderMac))
+                                continue;
+
                             string senderMac = ArpPacketCodec.FormatMac(frame.SenderMac);
                             double rttMs = 0;
                             if (sentTimestamps.TryGetValue(senderIpNum, out long sentTick))
@@ -318,7 +335,7 @@ public sealed class ArpScanEngine
                     uint targetNum = CidrCalculator.IpToUInt32(targetIp);
                     currentTargetDisplay = targetIp.ToString();
 
-                    if (round > 1 && discoveredMap.ContainsKey(targetNum))
+                    if (round > 1 && !config.ProbeDiscoveredOnRetry && discoveredMap.ContainsKey(targetNum))
                     {
                         probesSent++;
                         continue;
@@ -352,9 +369,13 @@ public sealed class ArpScanEngine
                 cancellationToken.ThrowIfCancellationRequested();
                 if (_isPaused)
                 {
+                    TimeSpan remainingBeforePause = waitDeadline - DateTimeOffset.UtcNow;
+                    if (remainingBeforePause < TimeSpan.Zero)
+                        remainingBeforePause = TimeSpan.Zero;
                     TryReportProgress(ScanRunStatus.Paused, currentTargetDisplay, force: true);
                     await WaitIfPausedAsync(cancellationToken).ConfigureAwait(false);
-                    waitDeadline = DateTimeOffset.UtcNow.AddMilliseconds(Math.Min(timeoutMs, 300));
+                    waitDeadline = DateTimeOffset.UtcNow + remainingBeforePause;
+                    continue;
                 }
 
                 TryReportProgress(ScanRunStatus.Running, "Listening for delayed replies...");
@@ -491,5 +512,16 @@ public sealed class ArpScanEngine
             CurrentTargetIp = currentTargetIp,
             Elapsed = elapsed
         };
+    }
+
+    private static bool IsInvalidSenderMac(byte[] mac)
+    {
+        if (mac.Length != 6)
+            return true;
+        // Reject multicast / broadcast source MAC (I/G bit set)
+        if ((mac[0] & 0x01) != 0)
+            return true;
+        // Reject all-zero MAC
+        return (mac[0] | mac[1] | mac[2] | mac[3] | mac[4] | mac[5]) == 0;
     }
 }

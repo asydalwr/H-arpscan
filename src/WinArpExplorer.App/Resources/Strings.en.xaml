@@ -79,4 +79,68 @@
     <sys:String x:Key="BtnBackupSettings">Backup Settings</sys:String>
     <sys:String x:Key="BtnRestoreSettings">Restore Settings</sys:String>
     <sys:String x:Key="BtnSaveProfile">Save Profile</sys:String>
+    <sys:String x:Key="LblStrictConflicts">Re-probe discovered hosts (Conflict Audit)</sys:String>
+    <sys:String x:Key="BtnThemeToggle">Theme</sys:String>
+
+    <sys:String x:Key="ColReady">Ready</sys:String>
+    <sys:String x:Key="ColName">Name</sys:String>
+    <sys:String x:Key="ColType">Type</sys:String>
+    <sys:String x:Key="ColManufacturer">Manufacturer</sys:String>
+    <sys:String x:Key="ColMask">Mask</sys:String>
+    <sys:String x:Key="ColGateway">Gateway</sys:String>
+    <sys:String x:Key="ColSpeed">Speed</sys:String>
+    <sys:String x:Key="ColDescription">Description</sys:String>
+    <sys:String x:Key="ColNpcapId">Npcap ID</sys:String>
+
+    <sys:String x:Key="BtnRefresh">Refresh</sys:String>
+    <sys:String x:Key="BtnDeleteSelected">Delete Selected</sys:String>
+    <sys:String x:Key="ColStartedUtc">Started (UTC)</sys:String>
+    <sys:String x:Key="ColTarget">Target</sys:String>
+    <sys:String x:Key="ColFound">Found</sys:String>
+    <sys:String x:Key="ColScanned">Scanned</sys:String>
+    <sys:String x:Key="ColConflicts">Conflicts</sys:String>
+    <sys:String x:Key="ColNew">New</sys:String>
+    <sys:String x:Key="ColDisappeared">Disappeared</sys:String>
+
+    <sys:String x:Key="LblOuiDbTitle">IEEE OUI Local Database</sys:String>
+    <sys:String x:Key="LblOuiLoaded">Loaded OUI Prefixes</sys:String>
+    <sys:String x:Key="LblOuiLastUpdated">Last Updated</sys:String>
+    <sys:String x:Key="LblOuiActiveSource">Active Source</sys:String>
+    <sys:String x:Key="LblOuiLookupTitle">MAC / OUI Vendor Lookup</sys:String>
+    <sys:String x:Key="BtnLookup">Lookup</sys:String>
+    <sys:String x:Key="LblExportTitle">Export Current / Selected Scan Results</sys:String>
+
+    <sys:String x:Key="LblDiagTitle">Npcap &amp; Privilege Diagnostics</sys:String>
+    <sys:String x:Key="BtnRefreshCheck">Refresh Check</sys:String>
+    <sys:String x:Key="LblNpcapInstalled">Npcap Installed</sys:String>
+    <sys:String x:Key="LblDriverService">Driver Service</sys:String>
+    <sys:String x:Key="LblDllVersion">DLL Version</sys:String>
+    <sys:String x:Key="LblAdminOnlyPair">AdminOnly / IsAdmin</sys:String>
+    <sys:String x:Key="ColTimeUtc">Time (UTC)</sys:String>
+    <sys:String x:Key="ColLevel">Level</sys:String>
+    <sys:String x:Key="ColCategory">Category</sys:String>
+    <sys:String x:Key="ColMessage">Message</sys:String>
+
+    <sys:String x:Key="LblDevInfoTitle">Developer &amp; Contact Information</sys:String>
+    <sys:String x:Key="LblDeveloper">Developer:</sys:String>
+    <sys:String x:Key="LblPhone">Phone / WhatsApp:</sys:String>
+    <sys:String x:Key="BtnOpenGitHub">Open GitHub</sys:String>
+    <sys:String x:Key="BtnCopyPhone">Copy Phone</sys:String>
+    <sys:String x:Key="BtnOpenTelegram">Open Telegram</sys:String>
+    <sys:String x:Key="BtnOpenInstagram">Open Instagram</sys:String>
+    <sys:String x:Key="BtnOpenFacebook">Open Facebook</sys:String>
+
+    <sys:String x:Key="DetIp">IP Address:</sys:String>
+    <sys:String x:Key="DetMac">MAC Address(es):</sys:String>
+    <sys:String x:Key="DetVendor">Vendor (OUI):</sys:String>
+    <sys:String x:Key="DetHostname">Hostname:</sys:String>
+    <sys:String x:Key="DetRtt">Response Time:</sys:String>
+    <sys:String x:Key="DetInterface">Interface:</sys:String>
+    <sys:String x:Key="DetFirstSeen">First Seen:</sys:String>
+    <sys:String x:Key="DetLastSeen">Last Seen:</sys:String>
+    <sys:String x:Key="DetStatusReplies">Status / Replies:</sys:String>
+    <sys:String x:Key="DetNotes">Notes:</sys:String>
+    <sys:String x:Key="BtnCopyIp">Copy IP</sys:String>
+    <sys:String x:Key="BtnCopyMac">Copy MAC</sys:String>
+    <sys:String x:Key="BtnClose">Close</sys:String>
 </ResourceDictionary>
