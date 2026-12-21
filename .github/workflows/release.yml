@@ -1,0 +1,124 @@
+name: Release (Windows x64 + setup.exe)
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      self_contained:
+        description: "Bundle .NET 10 runtime in dist (self-contained win-x64)"
+        type: boolean
+        default: true
+      draft_release:
+        description: "Create draft GitHub Release (only used when triggered manually with a tag)"
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+jobs:
+  build-installer-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 10 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Restore solution
+        run: dotnet restore WinArpExplorer.sln -p:Platform=x64
+
+      - name: Run unit & integration tests
+        run: dotnet run --project tests/WinArpExplorer.Tests/WinArpExplorer.Tests.csproj -c Release -p:Platform=x64
+
+      - name: Resolve version & publish flags
+        id: meta
+        shell: pwsh
+        run: |
+          $selfContained = if ("${{ github.event_name }}" -eq "workflow_dispatch") { "${{ inputs.self_contained }}" } else { "true" }
+          $refName = "${{ github.ref_name }}"
+          $version = if ($refName -match '^v(\d+\.\d+\.\d+)$') { $Matches[1] } else { "2.0.0" }
+          "self_contained=$selfContained" >> $env:GITHUB_OUTPUT
+          "version=$version" >> $env:GITHUB_OUTPUT
+          Write-Host "Building H-arpscan v$version (win-x64, self-contained=$selfContained)"
+
+      - name: Publish H-arpscan WPF App (Release x64)
+        shell: pwsh
+        run: |
+          $sc = "${{ steps.meta.outputs.self_contained }}".ToLowerInvariant()
+          dotnet publish src/WinArpExplorer.App/WinArpExplorer.App.csproj `
+            -c Release -r win-x64 -p:Platform=x64 -p:Version=${{ steps.meta.outputs.version }} `
+            --self-contained $sc `
+            -o dist/H-arpscan
+
+      - name: Publish H-arpscan CLI (Release x64)
+        shell: pwsh
+        run: |
+          $sc = "${{ steps.meta.outputs.self_contained }}".ToLowerInvariant()
+          dotnet publish src/WinArpExplorer.Cli/WinArpExplorer.Cli.csproj `
+            -c Release -r win-x64 -p:Platform=x64 -p:Version=${{ steps.meta.outputs.version }} `
+            --self-contained $sc `
+            -o dist/H-arpscan
+
+      - name: Copy docs & license into dist
+        shell: pwsh
+        run: |
+          Copy-Item README.md, README.ar.md, LICENSE, CHANGELOG.md -Destination dist/H-arpscan -Force -ErrorAction SilentlyContinue
+
+      - name: Build & sign setup.exe
+        shell: pwsh
+        env:
+          CODESIGN_CERT_THUMBPRINT: ${{ secrets.CODESIGN_CERT_THUMBPRINT }}
+        run: |
+          if ($env:CODESIGN_CERT_THUMBPRINT) {
+            ./src/HArpscan.Setup/build-setup.ps1 -CertThumbprint $env:CODESIGN_CERT_THUMBPRINT
+          } else {
+            Write-Warning "CODESIGN_CERT_THUMBPRINT secret is not set; build-setup.ps1 will generate a self-signed dev certificate."
+            ./src/HArpscan.Setup/build-setup.ps1
+          }
+
+      - name: Generate SHA256SUMS.txt
+        shell: pwsh
+        run: |
+          $files = @(
+            "dist/installer/setup.exe",
+            "dist/H-arpscan/H-arpscan.exe",
+            "dist/H-arpscan/h-arpscan-cli.exe"
+          )
+          $lines = foreach ($f in $files) {
+            if (Test-Path $f) {
+              $h = (Get-FileHash -Algorithm SHA256 -Path $f).Hash.ToLowerInvariant()
+              $leaf = Split-Path -Leaf $f
+              "$h  $leaf"
+            }
+          }
+          $out = "dist/installer/SHA256SUMS.txt"
+          $lines | Set-Content -Path $out -Encoding UTF8
+          Write-Host "=== SHA256SUMS.txt ==="
+          Get-Content $out
+
+      - name: Upload Release Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: H-arpscan-v${{ steps.meta.outputs.version }}-win-x64
+          path: |
+            dist/installer/setup.exe
+            dist/installer/SHA256SUMS.txt
+            dist/installer/H-arpscan-CodeSigning.cer
+          if-no-files-found: error
+
+      - name: Publish GitHub Release (on v* tag)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          draft: false
+          generate_release_notes: true
+          files: |
+            dist/installer/setup.exe
+            dist/installer/SHA256SUMS.txt
+            dist/installer/H-arpscan-CodeSigning.cer

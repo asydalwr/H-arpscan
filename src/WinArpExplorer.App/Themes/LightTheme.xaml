@@ -1,32 +1,59 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-    <Color x:Key="BgPrimaryColor">#F1F5F9</Color>
+    <!-- H-arpscan v2.0 Light Theme — synced with Figma Collection "Theme" (Mode: Light) -->
+    <Color x:Key="BgPrimaryColor">#F4F6F9</Color>
     <Color x:Key="BgSecondaryColor">#FFFFFF</Color>
     <Color x:Key="BgCardColor">#FFFFFF</Color>
-    <Color x:Key="BgHoverColor">#E2E8F0</Color>
-    <Color x:Key="BgInputColor">#F8FAFC</Color>
+    <Color x:Key="BgRowAltColor">#F8FAFC</Color>
+    <Color x:Key="BgHoverColor">#E8EEF5</Color>
+    <Color x:Key="BgInputColor">#F1F5F9</Color>
     <Color x:Key="BorderColor">#CBD5E1</Color>
+    <Color x:Key="BorderStrongColor">#94A3B8</Color>
     <Color x:Key="TextPrimaryColor">#0F172A</Color>
     <Color x:Key="TextSecondaryColor">#475569</Color>
+    <Color x:Key="TextMutedColor">#64748B</Color>
     <Color x:Key="AccentColor">#0284C7</Color>
     <Color x:Key="AccentHoverColor">#0369A1</Color>
-    <Color x:Key="SuccessColor">#059669</Color>
+    <Color x:Key="OnAccentColor">#FFFFFF</Color>
+    <Color x:Key="AccentSubtleColor">#E0F2FE</Color>
+    <Color x:Key="SuccessColor">#16A34A</Color>
+    <Color x:Key="SuccessBgColor">#DCFCE7</Color>
+    <Color x:Key="SuccessFgColor">#15803D</Color>
     <Color x:Key="WarningColor">#D97706</Color>
+    <Color x:Key="WarningBgColor">#FEF3C7</Color>
+    <Color x:Key="WarningFgColor">#B45309</Color>
     <Color x:Key="DangerColor">#DC2626</Color>
-    <Color x:Key="InfoBadgeBgColor">#DBEAFE</Color>
+    <Color x:Key="DangerBgColor">#FEE2E2</Color>
+    <Color x:Key="DangerFgColor">#B91C1C</Color>
+    <Color x:Key="InfoBadgeBgColor">#E0F2FE</Color>
+    <Color x:Key="InfoBgColor">#E0F2FE</Color>
+    <Color x:Key="InfoFgColor">#0369A1</Color>
 
     <SolidColorBrush x:Key="BgPrimaryBrush" Color="{StaticResource BgPrimaryColor}"/>
     <SolidColorBrush x:Key="BgSecondaryBrush" Color="{StaticResource BgSecondaryColor}"/>
     <SolidColorBrush x:Key="BgCardBrush" Color="{StaticResource BgCardColor}"/>
+    <SolidColorBrush x:Key="BgRowAltBrush" Color="{StaticResource BgRowAltColor}"/>
     <SolidColorBrush x:Key="BgHoverBrush" Color="{StaticResource BgHoverColor}"/>
     <SolidColorBrush x:Key="BgInputBrush" Color="{StaticResource BgInputColor}"/>
     <SolidColorBrush x:Key="BorderBrushTheme" Color="{StaticResource BorderColor}"/>
+    <SolidColorBrush x:Key="BorderStrongBrush" Color="{StaticResource BorderStrongColor}"/>
     <SolidColorBrush x:Key="TextPrimaryBrush" Color="{StaticResource TextPrimaryColor}"/>
     <SolidColorBrush x:Key="TextSecondaryBrush" Color="{StaticResource TextSecondaryColor}"/>
+    <SolidColorBrush x:Key="TextMutedBrush" Color="{StaticResource TextMutedColor}"/>
     <SolidColorBrush x:Key="AccentBrush" Color="{StaticResource AccentColor}"/>
     <SolidColorBrush x:Key="AccentHoverBrush" Color="{StaticResource AccentHoverColor}"/>
+    <SolidColorBrush x:Key="OnAccentBrush" Color="{StaticResource OnAccentColor}"/>
+    <SolidColorBrush x:Key="AccentSubtleBrush" Color="{StaticResource AccentSubtleColor}"/>
     <SolidColorBrush x:Key="SuccessBrush" Color="{StaticResource SuccessColor}"/>
+    <SolidColorBrush x:Key="SuccessBgBrush" Color="{StaticResource SuccessBgColor}"/>
+    <SolidColorBrush x:Key="SuccessFgBrush" Color="{StaticResource SuccessFgColor}"/>
     <SolidColorBrush x:Key="WarningBrush" Color="{StaticResource WarningColor}"/>
+    <SolidColorBrush x:Key="WarningBgBrush" Color="{StaticResource WarningBgColor}"/>
+    <SolidColorBrush x:Key="WarningFgBrush" Color="{StaticResource WarningFgColor}"/>
     <SolidColorBrush x:Key="DangerBrush" Color="{StaticResource DangerColor}"/>
+    <SolidColorBrush x:Key="DangerBgBrush" Color="{StaticResource DangerBgColor}"/>
+    <SolidColorBrush x:Key="DangerFgBrush" Color="{StaticResource DangerFgColor}"/>
     <SolidColorBrush x:Key="InfoBadgeBgBrush" Color="{StaticResource InfoBadgeBgColor}"/>
+    <SolidColorBrush x:Key="InfoBgBrush" Color="{StaticResource InfoBgColor}"/>
+    <SolidColorBrush x:Key="InfoFgBrush" Color="{StaticResource InfoFgColor}"/>
 </ResourceDictionary>

@@ -15,7 +15,11 @@
             <conv:EnumEqualsVisibilityConverter x:Key="EnumVis"/>
             <conv:StringNotEmptyToVisibilityConverter x:Key="StrVis"/>
             <conv:DeviceStatusToBrushConverter x:Key="StatusBrush"/>
+            <conv:DeviceStatusToBgBrushConverter x:Key="StatusBgBrush"/>
+            <conv:DeviceStatusToFgBrushConverter x:Key="StatusFgBrush"/>
             <conv:BoolToSuitabilityBrushConverter x:Key="SuitBrush"/>
+            <conv:BoolToSuitabilityBgBrushConverter x:Key="SuitBgBrush"/>
+            <conv:BoolToSuitabilityFgBrushConverter x:Key="SuitFgBrush"/>
         </ResourceDictionary>
     </Application.Resources>
 </Application>

@@ -143,4 +143,15 @@
     <sys:String x:Key="BtnCopyIp">Copy IP</sys:String>
     <sys:String x:Key="BtnCopyMac">Copy MAC</sys:String>
     <sys:String x:Key="BtnClose">Close</sys:String>
+
+    <sys:String x:Key="KpiConflicts">Conflicts Found</sys:String>
+    <sys:String x:Key="KpiLocalSubnet">Local Subnet</sys:String>
+    <sys:String x:Key="KpiNewLabel">New:</sys:String>
+    <sys:String x:Key="BadgeFormulaSafe">Formula-Safe (CWE-1236)</sys:String>
+    <sys:String x:Key="BadgeSuitableArp">Suitable for Layer-2 ARP</sys:String>
+    <sys:String x:Key="LblConflictAlert">Multiple distinct MAC addresses replied for this IP — inspect the conflict details below.</sys:String>
+    <sys:String x:Key="LblSelectedSessionDevices">Selected Session Devices &amp; Diff</sys:String>
+    <sys:String x:Key="LblThemeLight">Light</sys:String>
+    <sys:String x:Key="LblThemeDark">Dark</sys:String>
+    <sys:String x:Key="LblVersionBadge">v2.0 • Layer-2 ARP</sys:String>
 </ResourceDictionary>

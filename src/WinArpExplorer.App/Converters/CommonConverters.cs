@@ -99,3 +99,67 @@ public sealed class BoolToSuitabilityBrushConverter : IValueConverter
     public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
         => Binding.DoNothing;
 }
+
+public sealed class DeviceStatusToBgBrushConverter : IValueConverter
+{
+    public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
+    {
+        DeviceStatus status = value is DeviceStatus ds ? ds : DeviceStatus.Online;
+        string key = status switch
+        {
+            DeviceStatus.Conflict => "DangerBgBrush",
+            DeviceStatus.New => "InfoBgBrush",
+            DeviceStatus.Disappeared => "WarningBgBrush",
+            _ => "SuccessBgBrush"
+        };
+        return Application.Current?.TryFindResource(key) as Brush ?? Brushes.Transparent;
+    }
+
+    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
+        => Binding.DoNothing;
+}
+
+public sealed class DeviceStatusToFgBrushConverter : IValueConverter
+{
+    public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
+    {
+        DeviceStatus status = value is DeviceStatus ds ? ds : DeviceStatus.Online;
+        string key = status switch
+        {
+            DeviceStatus.Conflict => "DangerFgBrush",
+            DeviceStatus.New => "InfoFgBrush",
+            DeviceStatus.Disappeared => "WarningFgBrush",
+            _ => "SuccessFgBrush"
+        };
+        return Application.Current?.TryFindResource(key) as Brush ?? Brushes.Gray;
+    }
+
+    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
+        => Binding.DoNothing;
+}
+
+public sealed class BoolToSuitabilityBgBrushConverter : IValueConverter
+{
+    public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
+    {
+        bool ok = value is bool b && b;
+        string key = ok ? "SuccessBgBrush" : "DangerBgBrush";
+        return Application.Current?.TryFindResource(key) as Brush ?? Brushes.Transparent;
+    }
+
+    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
+        => Binding.DoNothing;
+}
+
+public sealed class BoolToSuitabilityFgBrushConverter : IValueConverter
+{
+    public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
+    {
+        bool ok = value is bool b && b;
+        string key = ok ? "SuccessFgBrush" : "DangerFgBrush";
+        return Application.Current?.TryFindResource(key) as Brush ?? (ok ? Brushes.Green : Brushes.Red);
+    }
+
+    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
+        => Binding.DoNothing;
+}

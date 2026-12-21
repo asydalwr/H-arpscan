@@ -133,6 +133,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     // KPI Dashboard Properties
     [ObservableProperty] private int _discoveredDevicesCount;
     [ObservableProperty] private int _scannedIpsCount;
+    [ObservableProperty] private int _conflictsCount;
+    [ObservableProperty] private int _newDevicesCount;
     [ObservableProperty] private string _localIpDisplay = "-";
     [ObservableProperty] private string _subnetMaskDisplay = "-";
     [ObservableProperty] private string _gatewayDisplay = "-";
@@ -511,6 +513,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             DisappearedDevices.Clear();
             ComparisonSummaryText = string.Empty;
             DiscoveredDevicesCount = 0;
+            ConflictsCount = 0;
+            NewDevicesCount = 0;
             ScannedIpsCount = preCheck.Targets.Count;
             ProgressPercent = 0;
             ProgressStatusText = IsArabic ? "جاري تهيئة الفحص..." : "Initializing ARP scan...";
@@ -541,6 +545,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                     }
                 }
                 DiscoveredDevicesCount = Devices.Count;
+                ConflictsCount = Devices.Count(d => d.HasConflict);
+                NewDevicesCount = Devices.Count(d => d.IsNewDevice || d.Status == DeviceStatus.New);
             }
 
             var uiFlushTimer = new DispatcherTimer(DispatcherPriority.Background)
@@ -614,6 +620,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 }
 
                 DiscoveredDevicesCount = result.Summary.DevicesFound;
+                ConflictsCount = result.Summary.ConflictsFound;
+                NewDevicesCount = result.Summary.NewDevicesCount;
                 ScannedIpsCount = result.Summary.TotalTargetsScanned;
                 LastScanTimeDisplay = result.Summary.StartedAtUtc.ToLocalTime().ToString("HH:mm:ss", CultureInfo.InvariantCulture);
                 ScanDurationDisplay = $"{result.Summary.Duration.TotalSeconds.ToString("0.00", CultureInfo.InvariantCulture)}s";

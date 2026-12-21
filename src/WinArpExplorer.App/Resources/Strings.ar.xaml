@@ -143,4 +143,15 @@
     <sys:String x:Key="BtnCopyIp">نسخ IP</sys:String>
     <sys:String x:Key="BtnCopyMac">نسخ MAC</sys:String>
     <sys:String x:Key="BtnClose">إغلاق</sys:String>
+
+    <sys:String x:Key="KpiConflicts">التعارضات المكتشفة</sys:String>
+    <sys:String x:Key="KpiLocalSubnet">الشبكة المحلية</sys:String>
+    <sys:String x:Key="KpiNewLabel">جديد:</sys:String>
+    <sys:String x:Key="BadgeFormulaSafe">محمي من حقن الصيغ (CWE-1236)</sys:String>
+    <sys:String x:Key="BadgeSuitableArp">مناسبة لفحص ARP (Layer-2)</sys:String>
+    <sys:String x:Key="LblConflictAlert">تم اكتشاف عدة عناوين MAC مختلفة لهذا العنوان — راجع تفاصيل التعارض أدناه.</sys:String>
+    <sys:String x:Key="LblSelectedSessionDevices">أجهزة الجلسة المحددة والمقارنة</sys:String>
+    <sys:String x:Key="LblThemeLight">فاتح</sys:String>
+    <sys:String x:Key="LblThemeDark">داكن</sys:String>
+    <sys:String x:Key="LblVersionBadge">v2.0 • Layer-2 ARP</sys:String>
 </ResourceDictionary>
