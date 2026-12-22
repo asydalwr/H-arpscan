@@ -45,7 +45,7 @@ It provides real Ethernet-level ARP scanning (analogous to Linux `arp-scan`) wit
 
 ## Installing
 
-Run the signed **`setup.exe`** installer from `dist\installer\setup.exe`, or build from source:
+Run **`setup.exe`** from `dist\installer\setup.exe` *(note: local builds use a self-signed certificate unless `-CertThumbprint` is provided, so Windows SmartScreen may show an Unknown Publisher prompt)*, or build from source:
 
 ```powershell
 # Restore packages (online, or offline from local NuGet cache)
@@ -72,8 +72,9 @@ dotnet build WinArpExplorer.sln -c Release -p:Platform=x64 --no-restore
 ```powershell
 h-arpscan-cli --check-npcap
 h-arpscan-cli --list-adapters
-h-arpscan-cli --scan --timeout 1000 --retries 2 --rate 300
-h-arpscan-cli --scan --interface "Wi-Fi" --target 192.168.1.0/24 --resolve-dns --json
+h-arpscan-cli --scan --timeout 1000 --retries 2 --rate 300 --strict-conflicts
+h-arpscan-cli --scan --interface "Wi-Fi" --target 192.168.1.0/24 --resolve-dns --json --json-out scan.json --csv scan.csv --html report.html
+h-arpscan-cli --scan --no-history --json
 h-arpscan-cli --oui 00:50:56:11:22:33
 h-arpscan-cli --about
 ```

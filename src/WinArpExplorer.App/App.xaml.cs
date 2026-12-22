@@ -37,6 +37,19 @@ public partial class App : Application
 
         _serviceProvider = services.BuildServiceProvider();
 
+        AppDomain.CurrentDomain.UnhandledException += (_, args) =>
+        {
+            IAppLogger? logger = _serviceProvider.GetService<IAppLogger>();
+            logger?.Error("UnhandledDomain", "Unhandled AppDomain exception", args.ExceptionObject as Exception);
+        };
+
+        TaskScheduler.UnobservedTaskException += (_, args) =>
+        {
+            IAppLogger? logger = _serviceProvider.GetService<IAppLogger>();
+            logger?.Warn("UnobservedTask", "Unobserved background task exception", args.Exception);
+            args.SetObserved();
+        };
+
         DispatcherUnhandledException += (_, args) =>
         {
             IAppLogger? logger = _serviceProvider.GetService<IAppLogger>();

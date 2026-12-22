@@ -15,6 +15,42 @@ internal static class WinSqliteNative
     public const int SQLITE_OPEN_CREATE = 0x00000004;
     public static readonly IntPtr SQLITE_TRANSIENT = new(-1);
 
+    static WinSqliteNative()
+    {
+        EnsureResolverRegistered();
+    }
+
+    /// <summary>
+    /// Ensures the shared assembly-wide <see cref="NativeLibrary"/> resolver is registered
+    /// for Windows (System32 winsqlite3.dll) as well as Linux/macOS (libsqlite3).
+    /// </summary>
+    public static void EnsureResolverRegistered()
+    {
+        CoreNativeLibraryResolver.EnsureRegistered();
+    }
+
+    internal static IntPtr ResolveSqliteHandle(System.Reflection.Assembly assembly, DllImportSearchPath? searchPath)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            if (NativeLibrary.TryLoad(DllName, assembly, DllImportSearchPath.System32, out IntPtr winHandle))
+                return winHandle;
+            return IntPtr.Zero;
+        }
+
+        string[] unixCandidates = OperatingSystem.IsMacOS()
+            ? new[] { "libsqlite3.dylib", "/usr/lib/libsqlite3.dylib" }
+            : new[] { "libsqlite3.so.0", "libsqlite3.so", "sqlite3" };
+
+        foreach (string candidate in unixCandidates)
+        {
+            if (NativeLibrary.TryLoad(candidate, assembly, searchPath, out IntPtr unixHandle))
+                return unixHandle;
+        }
+
+        return IntPtr.Zero;
+    }
+
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
     public static extern int sqlite3_open_v2(
         [MarshalAs(UnmanagedType.LPUTF8Str)] string filename,
@@ -26,6 +62,9 @@ internal static class WinSqliteNative
     public static extern int sqlite3_close_v2(IntPtr db);
 
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    public static extern int sqlite3_busy_timeout(IntPtr db, int ms);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
     public static extern int sqlite3_prepare_v2(
         IntPtr db,
         [MarshalAs(UnmanagedType.LPUTF8Str)] string zSql,
@@ -35,6 +74,12 @@ internal static class WinSqliteNative
 
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
     public static extern int sqlite3_step(IntPtr pStmt);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    public static extern int sqlite3_reset(IntPtr pStmt);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    public static extern int sqlite3_clear_bindings(IntPtr pStmt);
 
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
     public static extern int sqlite3_finalize(IntPtr pStmt);

@@ -473,7 +473,7 @@ public sealed class CoreTests
 
             string json = await File.ReadAllTextAsync(jsonPath);
             using JsonDocument doc = JsonDocument.Parse(json);
-            Assert.Equal("H-arpscan 1.0", doc.RootElement.GetProperty("Generator").GetString());
+            Assert.Equal("H-arpscan 1.0.0", doc.RootElement.GetProperty("Generator").GetString());
             Assert.Equal(1, doc.RootElement.GetProperty("Devices").GetArrayLength());
 
             string html = await File.ReadAllTextAsync(htmlPath);
@@ -570,5 +570,359 @@ public sealed class CoreTests
         {
             Directory.Delete(tempDir, recursive: true);
         }
+    }
+
+    [Fact]
+    public void StrictParsingAndLimitsAndPublicOrdering_Enforced()
+    {
+        // Reject signed/whitespace octets and prefixes
+        Assert.False(CidrCalculator.TryParseStrictIPv4("192.168.+1.1", out _));
+        Assert.False(CidrCalculator.TryParseStrictIPv4("192.168. 1.1", out _));
+        Assert.False(CidrCalculator.CalculateFromCidr("192.168.1.0/+24").IsSuccess);
+
+        // Reject non-positive maxAllowedHosts (no unsigned wraparound)
+        TargetCalculationResult negCidr = CidrCalculator.CalculateFromCidr("192.168.1.0/24", maxAllowedHosts: -1);
+        Assert.False(negCidr.IsSuccess);
+        Assert.Equal("INVALID_LIMIT", negCidr.ErrorCode);
+        TargetCalculationResult zeroRange = CidrCalculator.CalculateFromRange("192.168.1.1", "192.168.1.2", maxAllowedHosts: 0);
+        Assert.False(zeroRange.IsSuccess);
+        Assert.Equal("INVALID_LIMIT", zeroRange.ErrorCode);
+
+        // Public + outside subnet MUST return PUBLIC_INTERNET_BLOCKED even before confirmation
+        var pubCfg = new ScanConfiguration
+        {
+            Adapter = CreateMockAdapter("192.168.10.5", "255.255.255.0"),
+            ScopeMode = ScanScopeMode.ManualCidr,
+            ManualCidr = "8.8.8.8/30",
+            AllowOutOfSubnetWithConfirmation = false
+        };
+        TargetCalculationResult pubRes = CidrCalculator.BuildTargetsForConfiguration(pubCfg);
+        Assert.False(pubRes.IsSuccess);
+        Assert.Equal("PUBLIC_INTERNET_BLOCKED", pubRes.ErrorCode);
+    }
+
+    [Fact]
+    public void ArpCodec_RejectsIpv6UpdateAndMalformedMacs_SupportsQinQ()
+    {
+        byte[] srcMac = { 0x00, 0x11, 0x22, 0x33, 0x44, 0x55 };
+        byte[] req = ArpPacketCodec.BuildArpRequestFrame(srcMac, IPAddress.Parse("192.168.10.5"), IPAddress.Parse("192.168.10.1"));
+        Assert.Throws<ArgumentException>(() => ArpPacketCodec.UpdateArpRequestTargetIp(req, IPAddress.Parse("fe80::1")));
+
+        // Strict MAC format checks
+        Assert.True(ArpPacketCodec.TryParseMac("00:11:22:33:44:55", out _));
+        Assert.True(ArpPacketCodec.TryParseMac("00-11-22-33-44-55", out _));
+        Assert.True(ArpPacketCodec.TryParseMac("0011.2233.4455", out _));
+        Assert.True(ArpPacketCodec.TryParseMac("001122334455", out _));
+        Assert.False(ArpPacketCodec.TryParseMac("00:11-22.3344:55", out _));
+        Assert.False(ArpPacketCodec.TryParseMac("00:11:22:33:44:55:::", out _));
+
+        // QinQ (0x88A8 + 0x8100 + 0x0806)
+        byte[] qinq = new byte[60];
+        qinq[12] = 0x88; qinq[13] = 0xA8;
+        qinq[16] = 0x81; qinq[17] = 0x00;
+        qinq[20] = 0x08; qinq[21] = 0x06;
+        qinq[22] = 0x00; qinq[23] = 0x01; // Ethernet
+        qinq[24] = 0x08; qinq[25] = 0x00; // IPv4
+        qinq[26] = 6; qinq[27] = 4;
+        qinq[28] = 0x00; qinq[29] = 0x02; // Reply
+        new byte[] { 0x00, 0x50, 0x56, 0x01, 0x02, 0x03 }.CopyTo(qinq, 30);
+        IPAddress.Parse("192.168.10.1").TryWriteBytes(qinq.AsSpan(36, 4), out _);
+        Assert.True(ArpPacketCodec.TryParseArpFrame(qinq, out ArpFrame? parsedQinq));
+        Assert.NotNull(parsedQinq);
+        Assert.Equal("192.168.10.1", parsedQinq!.SenderIp.ToString());
+    }
+
+    [Fact]
+    public async Task ExportFormulaInjection_NeutralizedInCsvAndTsv_AndHtmlLocalized()
+    {
+        string tempDir = Path.Combine(Path.GetTempPath(), $"harpscan-inj-{Guid.NewGuid()}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var result = new ScanExecutionResult
+            {
+                Summary = new ScanSessionSummary { Status = ScanRunStatus.Completed, DevicesFound = 1, TotalTargetsScanned = 1 },
+                Devices = new[]
+                {
+                    new DiscoveredDevice
+                    {
+                        IpAddress = "192.168.1.2",
+                        MacAddress = "00:11:22:33:44:55",
+                        Vendor = "@SUM(1+1)",
+                        Hostname = "=cmd|'/C calc'!A0",
+                        Notes = "  +1+1",
+                        Status = DeviceStatus.Disappeared
+                    }
+                }
+            };
+
+            var exporter = new ReportExportService();
+            string csvPath = Path.Combine(tempDir, "nested", "out.csv");
+            string htmlPath = Path.Combine(tempDir, "out.html");
+            await exporter.ExportToCsvAsync(result, csvPath);
+            await exporter.ExportToHtmlAsync(result, htmlPath, isArabic: true);
+
+            string csv = await File.ReadAllTextAsync(csvPath);
+            Assert.Contains("\"'@SUM(1+1)\"", csv);
+            Assert.Contains("\"'=cmd|'/C calc'!A0\"", csv);
+            Assert.Contains("\"'  +1+1\"", csv);
+
+            string tsv = ReportExportService.FormatDeviceRow(result.Devices[0]);
+            Assert.Contains("'=cmd|'/C calc'!A0", tsv);
+
+            string html = await File.ReadAllTextAsync(htmlPath);
+            Assert.Contains("عنوان IP", html);
+            Assert.Contains("badge disappeared", html);
+            Assert.Contains("applyFilter", html);
+        }
+        finally
+        {
+            Directory.Delete(tempDir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void OuiSafetyAndRfc4180_AndSettingsClamping_AndLoggerSanitization()
+    {
+        string tempDir = Path.Combine(Path.GetTempPath(), $"harpscan-safe-{Guid.NewGuid()}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var oui = new OuiLookupService(Path.Combine(tempDir, "oui.csv"));
+            // Huge prefix input must not cause StackOverflowException
+            Assert.Equal("Unknown", oui.LookupVendor(new string('A', 200_000)));
+            // Non-hex text must not match
+            Assert.Equal(0, oui.ParseAndMergeContent("MA-L,not-hex-abcdef,Evil,Addr\n"));
+            // Multi-line quoted RFC 4180 record should parse cleanly
+            int added = oui.ParseAndMergeContent("MA-L,001A2B,\"Acme\nCorp\",\"Line 1\nLine 2\"\n");
+            Assert.Equal(1, added);
+            Assert.Equal("Acme Corp", oui.LookupVendor("00:1A:2B:00:00:01"));
+
+            // Settings clamping
+            var store = new SettingsStore(Path.Combine(tempDir, "settings.json"));
+            store.Save(new AppSettings { DefaultTimeoutMs = 1, DefaultRetries = 99, DefaultPacketsPerSecond = 0, MaxAllowedHosts = -5, Language = "invalid" });
+            AppSettings loaded = store.Load();
+            Assert.Equal(100, loaded.DefaultTimeoutMs);
+            Assert.Equal(5, loaded.DefaultRetries);
+            Assert.Equal(5, loaded.DefaultPacketsPerSecond);
+            Assert.Equal(1, loaded.MaxAllowedHosts);
+            Assert.Equal("ar", loaded.Language);
+
+            // Logger CR/LF sanitization
+            WinArpExplorer.Core.Logging.IAppLogger logger = new WinArpExplorer.Core.Logging.FileAppLogger(Path.Combine(tempDir, "logs"));
+            logger.Info("Test\nCat", "Line1\r\nForged");
+            var entry = logger.GetRecentEntries(1)[0];
+            Assert.False(entry.Message.Contains('\n') || entry.Message.Contains('\r'));
+            Assert.Contains("\\r\\n", entry.Message);
+        }
+        finally
+        {
+            Directory.Delete(tempDir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void SqliteHistory_DoesNotCompareDifferentRangesOrCancelledScans()
+    {
+        string tempDir = Path.Combine(Path.GetTempPath(), $"harpscan-db-{Guid.NewGuid()}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var repo = new SqliteHistoryRepository(Path.Combine(tempDir, "history.db"));
+            var netA = new ScanExecutionResult
+            {
+                Summary = new ScanSessionSummary { TargetRange = "192.168.1.0/24", Status = ScanRunStatus.Completed, StartedAtUtc = DateTimeOffset.UtcNow, CompletedAtUtc = DateTimeOffset.UtcNow },
+                Devices = new[] { new DiscoveredDevice { IpAddress = "192.168.1.10", IpNumeric = 1, MacAddress = "00:11:22:33:44:55" } }
+            };
+            repo.SaveScanResult(netA);
+
+            var netB = new ScanExecutionResult
+            {
+                Summary = new ScanSessionSummary { TargetRange = "10.0.0.0/24", Status = ScanRunStatus.Completed, StartedAtUtc = DateTimeOffset.UtcNow, CompletedAtUtc = DateTimeOffset.UtcNow },
+                Devices = new[] { new DiscoveredDevice { IpAddress = "10.0.0.5", IpNumeric = 2, MacAddress = "00:11:22:33:44:66" } }
+            };
+            ScanComparisonResult diffDiffRange = repo.CompareWithLatestPrevious(netB);
+            Assert.Null(diffDiffRange.PreviousSessionId);
+            Assert.Equal(0, diffDiffRange.NewDevices.Count);
+            Assert.Equal(0, diffDiffRange.DisappearedDevices.Count);
+
+            var cancelledNetA = new ScanExecutionResult
+            {
+                Summary = new ScanSessionSummary { TargetRange = "192.168.1.0/24", Status = ScanRunStatus.Cancelled, StartedAtUtc = DateTimeOffset.UtcNow, CompletedAtUtc = DateTimeOffset.UtcNow },
+                Devices = Array.Empty<DiscoveredDevice>()
+            };
+            ScanComparisonResult diffCancelled = repo.CompareWithLatestPrevious(cancelledNetA);
+            Assert.Null(diffCancelled.PreviousSessionId);
+            Assert.Equal(0, diffCancelled.DisappearedDevices.Count);
+
+            long idA = netA.Summary.Id;
+            repo.DeleteSession(idA);
+            Assert.Equal(0, repo.GetRecentSessions(10).Count);
+        }
+        finally
+        {
+            Directory.Delete(tempDir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task ScanEngine_ProbeDiscoveredOnRetry_AndRejectsInvalidSenderMac()
+    {
+        var provider = new MockPacketCaptureProvider();
+        var adapterInfo = CreateMockAdapter();
+        int sentToTarget = 0;
+
+        provider.AdapterFactory = () =>
+        {
+            var mock = new MockPacketCaptureAdapter(adapterInfo.NpcapDeviceName!);
+            mock.OnPacketSent = (frame, m) =>
+            {
+                if (ArpPacketCodec.TryParseArpFrame(frame, out ArpFrame? req) && req is not null && req.TargetIp.ToString() == "192.168.10.1")
+                {
+                    sentToTarget++;
+                    // Invalid zero MAC and multicast MAC must be ignored
+                    m.EnqueueIncoming(BuildMockArpReply(new byte[] { 0, 0, 0, 0, 0, 0 }, req.TargetIp, adapterInfo.MacBytes, adapterInfo.IPv4Address!));
+                    m.EnqueueIncoming(BuildMockArpReply(new byte[] { 0x01, 0x00, 0x5E, 0x01, 0x02, 0x03 }, req.TargetIp, adapterInfo.MacBytes, adapterInfo.IPv4Address!));
+                    // Valid unicast reply
+                    m.EnqueueIncoming(BuildMockArpReply(new byte[] { 0x00, 0x50, 0x56, 0xAA, 0xBB, 0x01 }, req.TargetIp, adapterInfo.MacBytes, adapterInfo.IPv4Address!));
+                }
+            };
+            return mock;
+        };
+
+        var engine = new ArpScanEngine(provider, new OuiLookupService(Path.Combine(Path.GetTempPath(), $"oui-retry-{Guid.NewGuid()}.csv")));
+        var cfg = new ScanConfiguration
+        {
+            Adapter = adapterInfo,
+            ScopeMode = ScanScopeMode.SingleIp,
+            ManualCidr = "192.168.10.1",
+            TimeoutMs = 120,
+            Retries = 2,
+            PacketsPerSecond = 500,
+            EnableReverseDns = false,
+            ProbeDiscoveredOnRetry = true
+        };
+
+        ScanExecutionResult result = await engine.ExecuteScanAsync(cfg);
+        Assert.Equal(2, sentToTarget);
+        Assert.Equal(1, result.Devices.Count);
+        Assert.Equal("00:50:56:AA:BB:01", result.Devices[0].MacAddress);
+    }
+
+    [Fact]
+    public void NativeResolvers_CoexistWithoutTypeInitializationException()
+    {
+        string tempDb = Path.Combine(Path.GetTempPath(), $"resolver-check-{Guid.NewGuid()}.db");
+        try
+        {
+            // Trigger WinSqliteNative static constructor first (same order as MainViewModel startup)
+            var repo = new SqliteHistoryRepository(tempDb);
+            Assert.Equal(0, repo.GetRecentSessions(5).Count);
+
+            // Trigger NpcapNative static constructor in the same WinArpExplorer.Core assembly.
+            // Previously threw TypeInitializationException wrapping InvalidOperationException
+            // ("A resolver is already set for the assembly.").
+            var provider = new NpcapPacketCaptureProvider();
+            _ = provider.IsAvailable(out _);
+        }
+        finally
+        {
+            if (File.Exists(tempDb)) File.Delete(tempDb);
+        }
+    }
+
+    [Fact]
+    public async Task ScanEngine_HybridMode_CapturesActiveRepliesPassiveRequestsAndGratuitousArp()
+    {
+        var provider = new MockPacketCaptureProvider();
+        var adapterInfo = CreateMockAdapter();
+
+        provider.AdapterFactory = () =>
+        {
+            var mock = new MockPacketCaptureAdapter(adapterInfo.NpcapDeviceName!);
+            mock.OnPacketSent = (frame, m) =>
+            {
+                if (ArpPacketCodec.TryParseArpFrame(frame, out ArpFrame? req) && req is not null && req.TargetIp.ToString() == "192.168.10.1")
+                {
+                    // 1) Normal active reply inside range
+                    m.EnqueueIncoming(BuildMockArpReply(new byte[] { 0x00, 0x50, 0x56, 0x00, 0x00, 0x01 }, req.TargetIp, adapterInfo.MacBytes, adapterInfo.IPv4Address!));
+                    // 2) Passive ARP Request from a neighbor host (.2) that was NOT actively replied to
+                    m.EnqueueIncoming(ArpPacketCodec.BuildArpRequestFrame(
+                        new byte[] { 0x00, 0x50, 0x56, 0x00, 0x00, 0x02 },
+                        IPAddress.Parse("192.168.10.2"),
+                        IPAddress.Parse("192.168.10.99")));
+                    // 3) Gratuitous ARP announcement from host outside target range (.250)
+                    m.EnqueueIncoming(ArpPacketCodec.BuildArpRequestFrame(
+                        new byte[] { 0x00, 0x50, 0x56, 0x00, 0x00, 0xFA },
+                        IPAddress.Parse("192.168.10.250"),
+                        IPAddress.Parse("192.168.10.250")));
+                    // 4) RFC 5227 probe with sender IP 0.0.0.0 — MUST be ignored
+                    m.EnqueueIncoming(ArpPacketCodec.BuildArpRequestFrame(
+                        new byte[] { 0x00, 0x50, 0x56, 0x00, 0x00, 0xFE },
+                        IPAddress.Any,
+                        IPAddress.Parse("192.168.10.50")));
+                }
+            };
+            return mock;
+        };
+
+        var engine = new ArpScanEngine(provider, new OuiLookupService(Path.Combine(Path.GetTempPath(), $"oui-hyb-{Guid.NewGuid()}.csv")));
+        var cfg = new ScanConfiguration
+        {
+            Adapter = adapterInfo,
+            ScopeMode = ScanScopeMode.SingleIp,
+            Mode = ScanMode.Hybrid,
+            ManualCidr = "192.168.10.1",
+            TimeoutMs = 150,
+            Retries = 1,
+            PacketsPerSecond = 500,
+            PassiveListenSeconds = 0,
+            CaptureOutOfRangePassiveHosts = true,
+            EnableReverseDns = false
+        };
+
+        ScanExecutionResult result = await engine.ExecuteScanAsync(cfg);
+        Assert.Equal(3, result.Devices.Count);
+        Assert.True(result.Devices.Any(d => d.IpAddress == "192.168.10.1"));
+        Assert.True(result.Devices.Any(d => d.IpAddress == "192.168.10.2"));
+        Assert.True(result.Devices.Any(d => d.IpAddress == "192.168.10.250"));
+        Assert.Contains("Passive (ARP Request)", result.Devices.First(d => d.IpAddress == "192.168.10.2").Notes);
+        Assert.Contains("Gratuitous ARP", result.Devices.First(d => d.IpAddress == "192.168.10.250").Notes);
+        Assert.Contains("Out of Range", result.Devices.First(d => d.IpAddress == "192.168.10.250").Notes);
+    }
+
+    [Fact]
+    public async Task ScanEngine_PassiveOnlyMode_SendsZeroPacketsAndCapturesBroadcasts()
+    {
+        var provider = new MockPacketCaptureProvider();
+        var adapterInfo = CreateMockAdapter();
+        int packetsSent = 0;
+
+        provider.AdapterFactory = () =>
+        {
+            var mock = new MockPacketCaptureAdapter(adapterInfo.NpcapDeviceName!);
+            mock.OnPacketSent = (_, _) => packetsSent++;
+            mock.EnqueueIncoming(ArpPacketCodec.BuildArpRequestFrame(
+                new byte[] { 0xB8, 0x27, 0xEB, 0x11, 0x22, 0x33 },
+                IPAddress.Parse("192.168.10.77"),
+                IPAddress.Parse("192.168.10.1")));
+            return mock;
+        };
+
+        var engine = new ArpScanEngine(provider, new OuiLookupService(Path.Combine(Path.GetTempPath(), $"oui-pas-{Guid.NewGuid()}.csv")));
+        var cfg = new ScanConfiguration
+        {
+            Adapter = adapterInfo,
+            ScopeMode = ScanScopeMode.AutoLocalSubnet,
+            Mode = ScanMode.PassiveOnly,
+            PassiveListenSeconds = 1,
+            EnableReverseDns = false
+        };
+
+        ScanExecutionResult result = await engine.ExecuteScanAsync(cfg);
+        Assert.Equal(0, packetsSent);
+        Assert.Equal(ScanRunStatus.Completed, result.Summary.Status);
+        Assert.Equal(1, result.Devices.Count);
+        Assert.Equal("192.168.10.77", result.Devices[0].IpAddress);
     }
 }

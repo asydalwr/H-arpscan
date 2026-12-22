@@ -326,8 +326,10 @@ namespace HArpscan.Setup
 
         private static void PerformInstall(string targetDir, bool createDesktop, bool createStartMenu)
         {
-            Directory.CreateDirectory(targetDir);
-            string fullTargetRoot = Path.GetFullPath(targetDir).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+            string fullTargetRoot = ValidateSafeInstallDirectory(targetDir);
+            Directory.CreateDirectory(fullTargetRoot);
+            string fullTargetPrefix = fullTargetRoot.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+            var installedFiles = new System.Collections.Generic.List<string>();
 
             Assembly asm = Assembly.GetExecutingAssembly();
             using (Stream stream = asm.GetManifestResourceStream("payload.zip"))
@@ -340,37 +342,58 @@ namespace HArpscan.Setup
                         if (string.IsNullOrEmpty(entry.Name))
                             continue;
 
-                        string destPath = Path.GetFullPath(Path.Combine(targetDir, entry.FullName));
-                        if (!destPath.StartsWith(fullTargetRoot, StringComparison.OrdinalIgnoreCase))
+                        string destPath = Path.GetFullPath(Path.Combine(fullTargetRoot, entry.FullName));
+                        if (!destPath.StartsWith(fullTargetPrefix, StringComparison.OrdinalIgnoreCase))
                             throw new InvalidDataException("Invalid zip entry path.");
 
                         Directory.CreateDirectory(Path.GetDirectoryName(destPath));
                         entry.ExtractToFile(destPath, overwrite: true);
+                        installedFiles.Add(destPath);
                     }
                 }
             }
 
-            string exePath = Path.Combine(targetDir, "H-arpscan.exe");
+            string exePath = Path.Combine(fullTargetRoot, "H-arpscan.exe");
             string desktopLnk = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "H-arpscan.lnk");
             string startDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "H-arpscan");
             string startLnk = Path.Combine(startDir, "H-arpscan.lnk");
 
             if (createDesktop)
-                CreateShortcut(desktopLnk, exePath, targetDir);
+                CreateShortcut(desktopLnk, exePath, fullTargetRoot);
 
             if (createStartMenu)
             {
                 Directory.CreateDirectory(startDir);
-                CreateShortcut(startLnk, exePath, targetDir);
+                CreateShortcut(startLnk, exePath, fullTargetRoot);
             }
 
-            string uninstallScript = Path.Combine(targetDir, "uninstall.ps1");
+            string manifestPath = Path.Combine(fullTargetRoot, "install-manifest.txt");
+            installedFiles.Add(manifestPath);
+            string uninstallScript = Path.Combine(fullTargetRoot, "uninstall.ps1");
+            installedFiles.Add(uninstallScript);
+            File.WriteAllLines(manifestPath, installedFiles.ToArray(), System.Text.Encoding.UTF8);
+
+            string psTarget = EscapePowerShellSingleQuoted(fullTargetRoot);
+            string psDesktop = EscapePowerShellSingleQuoted(desktopLnk);
+            string psStartDir = EscapePowerShellSingleQuoted(startDir);
+            string psManifest = EscapePowerShellSingleQuoted(manifestPath);
+            string delayedDeleteScript =
+                "Start-Sleep -Seconds 1; " +
+                "if (Test-Path -LiteralPath '" + psManifest + "') { " +
+                "Get-Content -LiteralPath '" + psManifest + "' | ForEach-Object { " +
+                "if ($_ -and (Test-Path -LiteralPath $_)) { Remove-Item -LiteralPath $_ -Force -ErrorAction SilentlyContinue } } }; " +
+                "if (Test-Path -LiteralPath '" + psTarget + "') { " +
+                "$remaining = Get-ChildItem -LiteralPath '" + psTarget + "' -Force -ErrorAction SilentlyContinue; " +
+                "if (-not $remaining) { Remove-Item -LiteralPath '" + psTarget + "' -Force -ErrorAction SilentlyContinue } }";
+            string encodedDelete = Convert.ToBase64String(System.Text.Encoding.Unicode.GetBytes(delayedDeleteScript));
+
             File.WriteAllText(uninstallScript,
                 "$ErrorActionPreference = 'SilentlyContinue'\r\n" +
-                "Remove-Item '" + desktopLnk + "' -Force\r\n" +
-                "Remove-Item '" + startDir + "' -Recurse -Force\r\n" +
-                "Remove-Item 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\H-arpscan' -Recurse -Force\r\n" +
-                "Start-Process powershell -ArgumentList \"-NoProfile -WindowStyle Hidden -Command Start-Sleep 1; Remove-Item '" + targetDir + "' -Recurse -Force\"\r\n");
+                "Remove-Item -LiteralPath '" + psDesktop + "' -Force\r\n" +
+                "Remove-Item -LiteralPath '" + psStartDir + "' -Recurse -Force\r\n" +
+                "Remove-Item -LiteralPath 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\H-arpscan' -Recurse -Force\r\n" +
+                "Start-Process -FilePath 'powershell.exe' -WindowStyle Hidden -ArgumentList @('-NoProfile','-NonInteractive','-EncodedCommand','" + encodedDelete + "')\r\n",
+                System.Text.Encoding.UTF8);
 
             using (RegistryKey key = Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Uninstall\H-arpscan"))
             {
@@ -380,13 +403,57 @@ namespace HArpscan.Setup
                     key.SetValue("DisplayVersion", "1.0.0");
                     key.SetValue("Publisher", "asydalwr");
                     key.SetValue("URLInfoAbout", "https://github.com/asydalwr");
-                    key.SetValue("InstallLocation", targetDir);
+                    key.SetValue("InstallLocation", fullTargetRoot);
                     key.SetValue("DisplayIcon", exePath + ",0");
                     key.SetValue("NoModify", 1, RegistryValueKind.DWord);
                     key.SetValue("NoRepair", 1, RegistryValueKind.DWord);
                     key.SetValue("UninstallString", "powershell.exe -NoProfile -ExecutionPolicy Bypass -File \"" + uninstallScript + "\"");
                 }
             }
+        }
+
+        private static string EscapePowerShellSingleQuoted(string value)
+        {
+            return (value ?? string.Empty).Replace("'", "''");
+        }
+
+        private static string ValidateSafeInstallDirectory(string targetDir)
+        {
+            if (string.IsNullOrWhiteSpace(targetDir))
+                throw new InvalidOperationException("Installation folder cannot be empty.");
+
+            string full = Path.GetFullPath(targetDir).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            string root = Path.GetPathRoot(full);
+            if (string.IsNullOrEmpty(root) || string.Equals(full + Path.DirectorySeparatorChar, root, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("Cannot install directly into a drive root directory.");
+
+            Environment.SpecialFolder[] protectedFolders = new[]
+            {
+                Environment.SpecialFolder.UserProfile,
+                Environment.SpecialFolder.Desktop,
+                Environment.SpecialFolder.DesktopDirectory,
+                Environment.SpecialFolder.MyDocuments,
+                Environment.SpecialFolder.ProgramFiles,
+                Environment.SpecialFolder.ProgramFilesX86,
+                Environment.SpecialFolder.Windows,
+                Environment.SpecialFolder.System,
+                Environment.SpecialFolder.LocalApplicationData,
+                Environment.SpecialFolder.ApplicationData,
+                Environment.SpecialFolder.Programs
+            };
+
+            foreach (Environment.SpecialFolder sf in protectedFolders)
+            {
+                string protectedPath = Environment.GetFolderPath(sf);
+                if (!string.IsNullOrWhiteSpace(protectedPath))
+                {
+                    string norm = Path.GetFullPath(protectedPath).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+                    if (string.Equals(full, norm, StringComparison.OrdinalIgnoreCase))
+                        throw new InvalidOperationException("Choose a dedicated subfolder such as '" + Path.Combine(norm, "H-arpscan") + "'.");
+                }
+            }
+
+            return full;
         }
 
         private static void CreateShortcut(string shortcutPath, string targetExe, string workingDir)

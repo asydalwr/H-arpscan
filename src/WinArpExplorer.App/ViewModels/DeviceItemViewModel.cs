@@ -38,7 +38,7 @@ public sealed partial class DeviceItemViewModel : ObservableObject
         Vendor = Model.Vendor;
         Hostname = string.IsNullOrWhiteSpace(Model.Hostname) ? "-" : Model.Hostname;
         ResponseTimeMs = Model.ResponseTimeMs;
-        ResponseTimeDisplay = $"{Model.ResponseTimeMs:0.##} ms";
+        ResponseTimeDisplay = $"{Model.ResponseTimeMs.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)} ms";
         LastSeenLocal = Model.LastSeenUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture);
         Status = Model.Status;
         Notes = Model.Notes;

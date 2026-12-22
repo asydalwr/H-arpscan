@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using WinArpExplorer.Core.Storage;
 
 namespace WinArpExplorer.Core.Logging;
 
@@ -34,16 +35,17 @@ public sealed class FileAppLogger : IAppLogger
     private readonly object _fileLock = new();
     private readonly ConcurrentQueue<LogEntry> _recent = new();
     private const int MaxInMemoryEntries = 500;
+    private const long MaxSingleLogBytes = 10 * 1024 * 1024;
+    private const int MaxLogAgeDays = 14;
+    private DateTime _lastPruneUtc = DateTime.MinValue;
 
     public event Action<LogEntry>? EntryLogged;
 
     public FileAppLogger(string? logDirectory = null)
     {
-        _logDirectory = logDirectory ?? Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "WinArpExplorer",
-            "logs");
+        _logDirectory = logDirectory ?? AppDataPaths.LogsDirectory;
         Directory.CreateDirectory(_logDirectory);
+        PruneOldLogsIfDue();
     }
 
     public string LogDirectory => _logDirectory;
@@ -53,11 +55,14 @@ public sealed class FileAppLogger : IAppLogger
 
     public void Log(LogSeverity severity, string category, string message, Exception? ex = null)
     {
+        string safeCategory = SanitizeLogField(category);
+        string safeMessage = SanitizeLogField(message);
+
         var entry = new LogEntry(
             DateTimeOffset.UtcNow,
             severity,
-            category,
-            message,
+            safeCategory,
+            safeMessage,
             ex?.ToString());
 
         _recent.Enqueue(entry);
@@ -67,14 +72,13 @@ public sealed class FileAppLogger : IAppLogger
 
         try
         {
-            string fileName = $"winarp-{DateTime.UtcNow:yyyyMMdd}.log";
-            string filePath = Path.Combine(_logDirectory, fileName);
-            string line = ex is null
-                ? $"[{entry.TimestampUtc:O}] [{severity}] [{category}] {message}{Environment.NewLine}"
-                : $"[{entry.TimestampUtc:O}] [{severity}] [{category}] {message}{Environment.NewLine}{ex}{Environment.NewLine}";
-
             lock (_fileLock)
             {
+                PruneOldLogsIfDue();
+                string filePath = GetActiveLogPath();
+                string line = ex is null
+                    ? $"[{entry.TimestampUtc:O}] [{severity}] [{safeCategory}] {safeMessage}{Environment.NewLine}"
+                    : $"[{entry.TimestampUtc:O}] [{severity}] [{safeCategory}] {safeMessage}{Environment.NewLine}{ex}{Environment.NewLine}";
                 File.AppendAllText(filePath, line);
             }
         }
@@ -83,8 +87,61 @@ public sealed class FileAppLogger : IAppLogger
             // Never crash the scanner or UI if disk logging fails.
         }
 
-        EntryLogged?.Invoke(entry);
+        Action<LogEntry>? handler = EntryLogged;
+        if (handler is not null)
+        {
+            try
+            {
+                handler(entry);
+            }
+            catch
+            {
+                // A faulty UI subscriber must never crash the logger caller.
+            }
+        }
     }
+
+    private string GetActiveLogPath()
+    {
+        string baseName = $"h-arpscan-{DateTime.UtcNow:yyyyMMdd}";
+        string primary = Path.Combine(_logDirectory, baseName + ".log");
+        if (!File.Exists(primary) || new FileInfo(primary).Length < MaxSingleLogBytes)
+            return primary;
+
+        for (int i = 1; i < 100; i++)
+        {
+            string rolled = Path.Combine(_logDirectory, $"{baseName}-{i}.log");
+            if (!File.Exists(rolled) || new FileInfo(rolled).Length < MaxSingleLogBytes)
+                return rolled;
+        }
+        return primary;
+    }
+
+    private void PruneOldLogsIfDue()
+    {
+        if ((DateTime.UtcNow - _lastPruneUtc).TotalHours < 6)
+            return;
+        _lastPruneUtc = DateTime.UtcNow;
+
+        try
+        {
+            DateTime cutoff = DateTime.UtcNow.AddDays(-MaxLogAgeDays);
+            foreach (string file in Directory.EnumerateFiles(_logDirectory, "*.log"))
+            {
+                if (File.GetLastWriteTimeUtc(file) < cutoff)
+                    File.Delete(file);
+            }
+        }
+        catch
+        {
+            // Ignore pruning errors
+        }
+    }
+
+    private static string SanitizeLogField(string? value)
+        => string.IsNullOrEmpty(value)
+            ? string.Empty
+            : value.Replace("\r", "\\r").Replace("\n", "\\n");
 }
 
 public sealed class NullAppLogger : IAppLogger

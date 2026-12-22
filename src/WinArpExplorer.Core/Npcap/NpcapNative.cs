@@ -9,65 +9,89 @@ internal static class NpcapNative
     public const int DLT_EN10MB = 1;
     public const uint PCAP_NETMASK_UNKNOWN = 0xFFFFFFFF;
 
-    private static int _dllDirectoryInitialized;
-    private static readonly string NpcapSystemDir = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.System),
-        "Npcap");
+    private const uint LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR = 0x00000100;
+    private const uint LOAD_LIBRARY_SEARCH_DEFAULT_DIRS = 0x00001000;
+
+    private static IntPtr _cachedWpcapHandle;
+    private static readonly object LoadLock = new();
+    private static readonly string SystemDir = Environment.GetFolderPath(Environment.SpecialFolder.System);
+    private static readonly string NpcapSystemDir = Path.Combine(SystemDir, "Npcap");
 
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-    private static extern bool SetDllDirectory(string lpPathName);
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static extern IntPtr LoadLibraryExW(string lpLibFileName, IntPtr hFile, uint dwFlags);
 
-    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-    private static extern IntPtr LoadLibraryW(string lpLibFileName);
-
-    public static void EnsureNpcapDllDirectory()
+    static NpcapNative()
     {
-        if (Interlocked.Exchange(ref _dllDirectoryInitialized, 1) == 0)
-        {
-            if (Directory.Exists(NpcapSystemDir))
-            {
-                SetDllDirectory(NpcapSystemDir);
-            }
-        }
+        EnsureResolverRegistered();
+    }
+
+    public static void EnsureResolverRegistered()
+    {
+        CoreNativeLibraryResolver.EnsureRegistered();
     }
 
     public static bool TryProbeWpcapLoad(out string? resolvedPath, out string? error)
     {
+        EnsureResolverRegistered();
+        IntPtr handle = ResolveWpcapHandle(out resolvedPath, out error);
+        return handle != IntPtr.Zero;
+    }
+
+    internal static IntPtr ResolveWpcapHandle(out string? resolvedPath, out string? error)
+    {
         resolvedPath = null;
         error = null;
 
-        try
+        if (!OperatingSystem.IsWindows())
         {
-            EnsureNpcapDllDirectory();
-            string candidate = Path.Combine(NpcapSystemDir, "wpcap.dll");
-            if (File.Exists(candidate))
-            {
-                IntPtr h = LoadLibraryW(candidate);
-                if (h != IntPtr.Zero)
-                {
-                    resolvedPath = candidate;
-                    return true;
-                }
-            }
-
-            string fallback = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "wpcap.dll");
-            if (File.Exists(fallback))
-            {
-                IntPtr h = LoadLibraryW(fallback);
-                if (h != IntPtr.Zero)
-                {
-                    resolvedPath = fallback;
-                    return true;
-                }
-            }
-
-            error = "wpcap.dll was not found or could not be loaded.";
-            return false;
+            error = "Npcap wpcap.dll is only supported on Windows.";
+            return IntPtr.Zero;
         }
-        catch (Exception ex)
+
+        lock (LoadLock)
         {
-            error = ex.Message;
-            return false;
+            string candidate = Path.Combine(NpcapSystemDir, "wpcap.dll");
+            string fallback = Path.Combine(SystemDir, "wpcap.dll");
+
+            if (_cachedWpcapHandle != IntPtr.Zero)
+            {
+                resolvedPath = File.Exists(candidate) ? candidate : fallback;
+                return _cachedWpcapHandle;
+            }
+
+            try
+            {
+                if (File.Exists(candidate))
+                {
+                    IntPtr h = LoadLibraryExW(candidate, IntPtr.Zero, LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_DEFAULT_DIRS);
+                    if (h != IntPtr.Zero)
+                    {
+                        _cachedWpcapHandle = h;
+                        resolvedPath = candidate;
+                        return h;
+                    }
+                }
+
+                if (File.Exists(fallback))
+                {
+                    IntPtr h = LoadLibraryExW(fallback, IntPtr.Zero, LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_DEFAULT_DIRS);
+                    if (h != IntPtr.Zero)
+                    {
+                        _cachedWpcapHandle = h;
+                        resolvedPath = fallback;
+                        return h;
+                    }
+                }
+
+                error = "wpcap.dll was not found or could not be loaded.";
+                return IntPtr.Zero;
+            }
+            catch (Exception ex)
+            {
+                error = ex.Message;
+                return IntPtr.Zero;
+            }
         }
     }
 

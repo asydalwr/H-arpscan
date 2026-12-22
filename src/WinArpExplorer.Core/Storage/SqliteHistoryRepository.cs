@@ -1,7 +1,6 @@
 using System.Globalization;
 using WinArpExplorer.Core.Logging;
 using WinArpExplorer.Core.Models;
-using WinArpExplorer.Core.Networking;
 
 namespace WinArpExplorer.Core.Storage;
 
@@ -14,12 +13,17 @@ public sealed class SqliteHistoryRepository
     public SqliteHistoryRepository(string? dbPath = null, IAppLogger? logger = null)
     {
         _logger = logger ?? NullAppLogger.Instance;
-        _dbPath = dbPath ?? Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "WinArpExplorer",
-            "winarp.db");
+        if (dbPath is null)
+        {
+            AppDataPaths.EnsureMigratedFromLegacy(_logger);
+            _dbPath = AppDataPaths.HistoryDbPath;
+        }
+        else
+        {
+            _dbPath = dbPath;
+        }
 
-        Directory.CreateDirectory(Path.GetDirectoryName(_dbPath)!);
+        AppDataPaths.EnsureParentDirectory(_dbPath);
         InitializeSchema();
     }
 
@@ -30,7 +34,11 @@ public sealed class SqliteHistoryRepository
         lock (_dbLock)
         {
             using var conn = OpenConnection();
-            ExecuteNonQuery(conn, "PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL;");
+            // Separate PRAGMA calls because sqlite3_prepare_v2 compiles only the first statement.
+            ExecuteNonQuery(conn, "PRAGMA journal_mode=WAL;");
+            ExecuteNonQuery(conn, "PRAGMA synchronous=NORMAL;");
+            ExecuteNonQuery(conn, "PRAGMA foreign_keys=ON;");
+
             ExecuteNonQuery(conn, @"
 CREATE TABLE IF NOT EXISTS scan_sessions (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -74,18 +82,24 @@ CREATE TABLE IF NOT EXISTS scan_devices (
 );");
 
             ExecuteNonQuery(conn, "CREATE INDEX IF NOT EXISTS idx_scan_devices_session ON scan_devices(session_id);");
+            ExecuteNonQuery(conn, "CREATE INDEX IF NOT EXISTS idx_scan_sessions_range_status ON scan_sessions(target_range, status, id DESC);");
         }
     }
 
     public ScanComparisonResult CompareWithLatestPrevious(ScanExecutionResult current)
     {
-        List<ScanSessionSummary> recent = GetRecentSessions(20);
-        ScanSessionSummary? prev = recent.FirstOrDefault(s =>
-            s.Id != current.Summary.Id &&
-            s.Status == ScanRunStatus.Completed &&
-            string.Equals(s.TargetRange, current.Summary.TargetRange, StringComparison.OrdinalIgnoreCase))
-            ?? recent.FirstOrDefault(s => s.Id != current.Summary.Id && s.Status == ScanRunStatus.Completed);
+        ArgumentNullException.ThrowIfNull(current);
 
+        // Do not compare partial/cancelled/failed scans against completed baselines.
+        if (current.Summary.Status != ScanRunStatus.Completed)
+        {
+            return new ScanComparisonResult
+            {
+                UnchangedDevices = current.Devices
+            };
+        }
+
+        ScanSessionSummary? prev = GetLatestCompletedSessionForRange(current.Summary.TargetRange, current.Summary.Id);
         if (prev is null)
         {
             return new ScanComparisonResult
@@ -95,8 +109,13 @@ CREATE TABLE IF NOT EXISTS scan_devices (
         }
 
         IReadOnlyList<DiscoveredDevice> prevDevices = GetSessionDevices(prev.Id);
-        var prevByIp = prevDevices.ToDictionary(d => d.IpAddress, StringComparer.OrdinalIgnoreCase);
-        var currentByIp = current.Devices.ToDictionary(d => d.IpAddress, StringComparer.OrdinalIgnoreCase);
+        var prevByIp = new Dictionary<string, DiscoveredDevice>(StringComparer.OrdinalIgnoreCase);
+        foreach (DiscoveredDevice d in prevDevices)
+            prevByIp.TryAdd(d.IpAddress, d);
+
+        var currentByIp = new Dictionary<string, DiscoveredDevice>(StringComparer.OrdinalIgnoreCase);
+        foreach (DiscoveredDevice d in current.Devices)
+            currentByIp.TryAdd(d.IpAddress, d);
 
         var newDevices = new List<DiscoveredDevice>();
         var disappeared = new List<DiscoveredDevice>();
@@ -163,8 +182,46 @@ CREATE TABLE IF NOT EXISTS scan_devices (
         return comparison;
     }
 
+    private ScanSessionSummary? GetLatestCompletedSessionForRange(string targetRange, long excludeSessionId)
+    {
+        if (string.IsNullOrWhiteSpace(targetRange))
+            return null;
+
+        lock (_dbLock)
+        {
+            using var conn = OpenConnection();
+            const string sql = @"
+SELECT id, started_at_utc, completed_at_utc, duration_ms, adapter_id, adapter_name,
+       local_ip, subnet_mask, gateway_ip, target_range, total_targets,
+       devices_found, conflicts_found, new_devices_count, disappeared_devices_count,
+       status, error_message
+FROM scan_sessions
+WHERE status = 'Completed'
+  AND target_range = ?1 COLLATE NOCASE
+  AND id != ?2
+ORDER BY id DESC
+LIMIT 1;";
+
+            IntPtr stmt = Prepare(conn, sql);
+            try
+            {
+                BindText(stmt, 1, targetRange);
+                BindInt64(stmt, 2, excludeSessionId);
+                if (WinSqliteNative.sqlite3_step(stmt) == WinSqliteNative.SQLITE_ROW)
+                    return ReadSessionSummaryRow(stmt);
+                return null;
+            }
+            finally
+            {
+                WinSqliteNative.sqlite3_finalize(stmt);
+            }
+        }
+    }
+
     public long SaveScanResult(ScanExecutionResult result)
     {
+        ArgumentNullException.ThrowIfNull(result);
+
         lock (_dbLock)
         {
             using var conn = OpenConnection();
@@ -182,8 +239,8 @@ VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16);"
                 IntPtr stmt = Prepare(conn, insertSessionSql);
                 try
                 {
-                    BindText(stmt, 1, result.Summary.StartedAtUtc.ToString("O"));
-                    BindText(stmt, 2, result.Summary.CompletedAtUtc.ToString("O"));
+                    BindText(stmt, 1, result.Summary.StartedAtUtc.ToString("O", CultureInfo.InvariantCulture));
+                    BindText(stmt, 2, result.Summary.CompletedAtUtc.ToString("O", CultureInfo.InvariantCulture));
                     BindDouble(stmt, 3, result.Summary.Duration.TotalMilliseconds);
                     BindText(stmt, 4, result.Summary.AdapterId);
                     BindText(stmt, 5, result.Summary.AdapterName);
@@ -218,11 +275,14 @@ INSERT INTO scan_devices (
     last_seen_utc, status, notes, reply_count, is_new)
 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15);";
 
-                foreach (DiscoveredDevice d in result.Devices)
+                IntPtr dStmt = Prepare(conn, insertDeviceSql);
+                try
                 {
-                    IntPtr dStmt = Prepare(conn, insertDeviceSql);
-                    try
+                    foreach (DiscoveredDevice d in result.Devices)
                     {
+                        WinSqliteNative.sqlite3_reset(dStmt);
+                        WinSqliteNative.sqlite3_clear_bindings(dStmt);
+
                         BindInt64(dStmt, 1, sessionId);
                         BindText(dStmt, 2, d.IpAddress);
                         BindInt64(dStmt, 3, d.IpNumeric);
@@ -232,8 +292,8 @@ VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15);";
                         BindText(dStmt, 7, d.Hostname);
                         BindDouble(dStmt, 8, d.ResponseTimeMs);
                         BindText(dStmt, 9, d.InterfaceName);
-                        BindText(dStmt, 10, d.FirstSeenUtc.ToString("O"));
-                        BindText(dStmt, 11, d.LastSeenUtc.ToString("O"));
+                        BindText(dStmt, 10, d.FirstSeenUtc.ToString("O", CultureInfo.InvariantCulture));
+                        BindText(dStmt, 11, d.LastSeenUtc.ToString("O", CultureInfo.InvariantCulture));
                         BindText(dStmt, 12, d.Status.ToString());
                         BindText(dStmt, 13, d.Notes);
                         BindInt64(dStmt, 14, d.ReplyCount);
@@ -243,10 +303,10 @@ VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15);";
                         if (rc != WinSqliteNative.SQLITE_DONE)
                             throw new InvalidOperationException($"Failed inserting device '{d.IpAddress}': {WinSqliteNative.GetErrorMessage(conn.Handle)}");
                     }
-                    finally
-                    {
-                        WinSqliteNative.sqlite3_finalize(dStmt);
-                    }
+                }
+                finally
+                {
+                    WinSqliteNative.sqlite3_finalize(dStmt);
                 }
 
                 ExecuteNonQuery(conn, "COMMIT;");
@@ -254,7 +314,7 @@ VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15);";
             }
             catch
             {
-                try { ExecuteNonQuery(conn, "ROLLBACK;"); } catch { }
+                try { ExecuteNonQuery(conn, "ROLLBACK;"); } catch (Exception rbEx) { _logger.Debug("SQLite", $"Rollback failed: {rbEx.Message}"); }
                 throw;
             }
         }
@@ -262,6 +322,9 @@ VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15);";
 
     public List<ScanSessionSummary> GetRecentSessions(int limit = 50)
     {
+        if (limit <= 0)
+            return new List<ScanSessionSummary>();
+
         lock (_dbLock)
         {
             using var conn = OpenConnection();
@@ -280,29 +343,7 @@ LIMIT ?1;";
             {
                 BindInt64(stmt, 1, limit);
                 while (WinSqliteNative.sqlite3_step(stmt) == WinSqliteNative.SQLITE_ROW)
-                {
-                    Enum.TryParse(WinSqliteNative.GetColumnText(stmt, 15), out ScanRunStatus status);
-                    list.Add(new ScanSessionSummary
-                    {
-                        Id = WinSqliteNative.sqlite3_column_int64(stmt, 0),
-                        StartedAtUtc = DateTimeOffset.Parse(WinSqliteNative.GetColumnText(stmt, 1), CultureInfo.InvariantCulture),
-                        CompletedAtUtc = DateTimeOffset.Parse(WinSqliteNative.GetColumnText(stmt, 2), CultureInfo.InvariantCulture),
-                        Duration = TimeSpan.FromMilliseconds(WinSqliteNative.sqlite3_column_double(stmt, 3)),
-                        AdapterId = WinSqliteNative.GetColumnText(stmt, 4),
-                        AdapterName = WinSqliteNative.GetColumnText(stmt, 5),
-                        LocalIp = WinSqliteNative.GetColumnText(stmt, 6),
-                        SubnetMask = WinSqliteNative.GetColumnText(stmt, 7),
-                        GatewayIp = WinSqliteNative.GetColumnText(stmt, 8),
-                        TargetRange = WinSqliteNative.GetColumnText(stmt, 9),
-                        TotalTargetsScanned = (int)WinSqliteNative.sqlite3_column_int64(stmt, 10),
-                        DevicesFound = (int)WinSqliteNative.sqlite3_column_int64(stmt, 11),
-                        ConflictsFound = (int)WinSqliteNative.sqlite3_column_int64(stmt, 12),
-                        NewDevicesCount = (int)WinSqliteNative.sqlite3_column_int64(stmt, 13),
-                        DisappearedDevicesCount = (int)WinSqliteNative.sqlite3_column_int64(stmt, 14),
-                        Status = status,
-                        ErrorMessage = WinSqliteNative.GetColumnText(stmt, 16)
-                    });
-                }
+                    list.Add(ReadSessionSummaryRow(stmt));
             }
             finally
             {
@@ -333,7 +374,9 @@ ORDER BY ip_numeric ASC;";
                 BindInt64(stmt, 1, sessionId);
                 while (WinSqliteNative.sqlite3_step(stmt) == WinSqliteNative.SQLITE_ROW)
                 {
-                    Enum.TryParse(WinSqliteNative.GetColumnText(stmt, 10), out DeviceStatus status);
+                    if (!Enum.TryParse(WinSqliteNative.GetColumnText(stmt, 10), ignoreCase: true, out DeviceStatus status))
+                        status = DeviceStatus.Online;
+
                     var device = new DiscoveredDevice
                     {
                         IpAddress = WinSqliteNative.GetColumnText(stmt, 0),
@@ -343,8 +386,8 @@ ORDER BY ip_numeric ASC;";
                         Hostname = WinSqliteNative.GetColumnText(stmt, 5),
                         ResponseTimeMs = WinSqliteNative.sqlite3_column_double(stmt, 6),
                         InterfaceName = WinSqliteNative.GetColumnText(stmt, 7),
-                        FirstSeenUtc = DateTimeOffset.Parse(WinSqliteNative.GetColumnText(stmt, 8), CultureInfo.InvariantCulture),
-                        LastSeenUtc = DateTimeOffset.Parse(WinSqliteNative.GetColumnText(stmt, 9), CultureInfo.InvariantCulture),
+                        FirstSeenUtc = ParseTimestampSafe(WinSqliteNative.GetColumnText(stmt, 8)),
+                        LastSeenUtc = ParseTimestampSafe(WinSqliteNative.GetColumnText(stmt, 9)),
                         Status = status,
                         Notes = WinSqliteNative.GetColumnText(stmt, 11),
                         ReplyCount = (int)WinSqliteNative.sqlite3_column_int64(stmt, 12),
@@ -375,32 +418,72 @@ ORDER BY ip_numeric ASC;";
         lock (_dbLock)
         {
             using var conn = OpenConnection();
-            IntPtr stmt1 = Prepare(conn, "DELETE FROM scan_devices WHERE session_id = ?1;");
+            ExecuteNonQuery(conn, "BEGIN TRANSACTION;");
             try
             {
-                BindInt64(stmt1, 1, sessionId);
-                WinSqliteNative.sqlite3_step(stmt1);
+                ExecuteDeleteBySession(conn, "DELETE FROM scan_devices WHERE session_id = ?1;", sessionId);
+                ExecuteDeleteBySession(conn, "DELETE FROM scan_sessions WHERE id = ?1;", sessionId);
+                ExecuteNonQuery(conn, "COMMIT;");
             }
-            finally
+            catch
             {
-                WinSqliteNative.sqlite3_finalize(stmt1);
-            }
-
-            IntPtr stmt2 = Prepare(conn, "DELETE FROM scan_sessions WHERE id = ?1;");
-            try
-            {
-                BindInt64(stmt2, 1, sessionId);
-                WinSqliteNative.sqlite3_step(stmt2);
-            }
-            finally
-            {
-                WinSqliteNative.sqlite3_finalize(stmt2);
+                try { ExecuteNonQuery(conn, "ROLLBACK;"); } catch (Exception rbEx) { _logger.Debug("SQLite", $"Delete rollback failed: {rbEx.Message}"); }
+                throw;
             }
         }
     }
 
+    private static void ExecuteDeleteBySession(SqliteConnection conn, string sql, long sessionId)
+    {
+        IntPtr stmt = Prepare(conn, sql);
+        try
+        {
+            BindInt64(stmt, 1, sessionId);
+            int rc = WinSqliteNative.sqlite3_step(stmt);
+            if (rc != WinSqliteNative.SQLITE_DONE)
+                throw new InvalidOperationException($"SQLite delete error ({rc}): {WinSqliteNative.GetErrorMessage(conn.Handle)}");
+        }
+        finally
+        {
+            WinSqliteNative.sqlite3_finalize(stmt);
+        }
+    }
+
+    private static ScanSessionSummary ReadSessionSummaryRow(IntPtr stmt)
+    {
+        if (!Enum.TryParse(WinSqliteNative.GetColumnText(stmt, 15), ignoreCase: true, out ScanRunStatus status))
+            status = ScanRunStatus.Failed;
+
+        return new ScanSessionSummary
+        {
+            Id = WinSqliteNative.sqlite3_column_int64(stmt, 0),
+            StartedAtUtc = ParseTimestampSafe(WinSqliteNative.GetColumnText(stmt, 1)),
+            CompletedAtUtc = ParseTimestampSafe(WinSqliteNative.GetColumnText(stmt, 2)),
+            Duration = TimeSpan.FromMilliseconds(WinSqliteNative.sqlite3_column_double(stmt, 3)),
+            AdapterId = WinSqliteNative.GetColumnText(stmt, 4),
+            AdapterName = WinSqliteNative.GetColumnText(stmt, 5),
+            LocalIp = WinSqliteNative.GetColumnText(stmt, 6),
+            SubnetMask = WinSqliteNative.GetColumnText(stmt, 7),
+            GatewayIp = WinSqliteNative.GetColumnText(stmt, 8),
+            TargetRange = WinSqliteNative.GetColumnText(stmt, 9),
+            TotalTargetsScanned = (int)WinSqliteNative.sqlite3_column_int64(stmt, 10),
+            DevicesFound = (int)WinSqliteNative.sqlite3_column_int64(stmt, 11),
+            ConflictsFound = (int)WinSqliteNative.sqlite3_column_int64(stmt, 12),
+            NewDevicesCount = (int)WinSqliteNative.sqlite3_column_int64(stmt, 13),
+            DisappearedDevicesCount = (int)WinSqliteNative.sqlite3_column_int64(stmt, 14),
+            Status = status,
+            ErrorMessage = WinSqliteNative.GetColumnText(stmt, 16)
+        };
+    }
+
+    private static DateTimeOffset ParseTimestampSafe(string text)
+        => DateTimeOffset.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out DateTimeOffset dto)
+            ? dto
+            : DateTimeOffset.MinValue;
+
     private SqliteConnection OpenConnection()
     {
+        WinSqliteNative.EnsureResolverRegistered();
         int rc = WinSqliteNative.sqlite3_open_v2(
             _dbPath,
             out IntPtr handle,
@@ -415,7 +498,10 @@ ORDER BY ip_numeric ASC;";
             throw new InvalidOperationException($"Failed opening SQLite database: {err}");
         }
 
-        return new SqliteConnection(handle);
+        WinSqliteNative.sqlite3_busy_timeout(handle, 5000);
+        var conn = new SqliteConnection(handle);
+        ExecuteNonQuery(conn, "PRAGMA foreign_keys=ON;");
+        return conn;
     }
 
     private static void ExecuteNonQuery(SqliteConnection conn, string sql)

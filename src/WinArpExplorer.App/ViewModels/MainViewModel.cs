@@ -52,6 +52,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private CancellationTokenSource? _scanCts;
     private ScanExecutionResult? _lastResult;
     private bool _suppressAdapterSave;
+    private bool _suppressSettingsSave;
     private bool _disposed;
 
     public MainViewModel(
@@ -104,10 +105,10 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     {
         try
         {
-            await Task.WhenAll(
-                RefreshDiagnosticsAsync(),
-                RefreshAdaptersAsync(),
-                RefreshHistoryAsync());
+            Task historyTask = RefreshHistoryAsync();
+            await RefreshDiagnosticsAsync();
+            await RefreshAdaptersAsync();
+            await historyTask;
         }
         catch (Exception ex)
         {
@@ -132,6 +133,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     // KPI Dashboard Properties
     [ObservableProperty] private int _discoveredDevicesCount;
     [ObservableProperty] private int _scannedIpsCount;
+    [ObservableProperty] private int _conflictsCount;
+    [ObservableProperty] private int _newDevicesCount;
     [ObservableProperty] private string _localIpDisplay = "-";
     [ObservableProperty] private string _subnetMaskDisplay = "-";
     [ObservableProperty] private string _gatewayDisplay = "-";
@@ -147,6 +150,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [ObservableProperty] private NetworkAdapterInfo? _selectedAdapter;
     [ObservableProperty] private string _adapterWarningText = string.Empty;
     [ObservableProperty] private ScanScopeMode _selectedScopeMode = ScanScopeMode.AutoLocalSubnet;
+    [ObservableProperty] private ScanMode _selectedScanMode = ScanMode.Hybrid;
+    [ObservableProperty] private int _passiveListenSeconds = 0;
     [ObservableProperty] private string _manualCidr = "192.168.1.0/24";
     [ObservableProperty] private string _rangeStartIp = "192.168.1.1";
     [ObservableProperty] private string _rangeEndIp = "192.168.1.254";
@@ -154,6 +159,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [ObservableProperty] private int _retries = 2;
     [ObservableProperty] private int _packetsPerSecond = 250;
     [ObservableProperty] private bool _enableReverseDns = true;
+    [ObservableProperty] private bool _strictConflictAudit;
     [ObservableProperty] private ScanProfile? _selectedProfile;
     [ObservableProperty] private string _newProfileName = string.Empty;
 
@@ -191,15 +197,18 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     {
         CurrentFlowDirection = value ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
         _settings.Language = value ? "ar" : "en";
-        _settingsStore.Save(_settings);
+        if (!_suppressSettingsSave)
+            SaveSettingsBackground();
         _ui.ApplyThemeAndLanguage(IsDarkTheme, value);
         UpdatePrivilegeAndNpcapLabels();
+        RefreshOuiStats();
     }
 
     partial void OnIsDarkThemeChanged(bool value)
     {
         _settings.Theme = value ? "Dark" : "Light";
-        _settingsStore.Save(_settings);
+        if (!_suppressSettingsSave)
+            SaveSettingsBackground();
         _ui.ApplyThemeAndLanguage(value, IsArabic);
     }
 
@@ -252,6 +261,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     {
         if (value is null) return;
         SelectedScopeMode = value.ScopeMode;
+        SelectedScanMode = value.Mode;
+        PassiveListenSeconds = value.PassiveListenSeconds;
         if (!string.IsNullOrWhiteSpace(value.ManualCidr)) ManualCidr = value.ManualCidr;
         if (!string.IsNullOrWhiteSpace(value.RangeStartIp)) RangeStartIp = value.RangeStartIp;
         if (!string.IsNullOrWhiteSpace(value.RangeEndIp)) RangeEndIp = value.RangeEndIp;
@@ -271,11 +282,19 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     private async Task LoadHistorySessionDevicesAsync(long sessionId)
     {
-        List<DiscoveredDevice> list = await Task.Run(() => _historyRepo.GetSessionDevices(sessionId));
-        if (SelectedHistorySession?.Id != sessionId) return;
-        HistoryDevices.Clear();
-        foreach (DiscoveredDevice dev in list)
-            HistoryDevices.Add(new DeviceItemViewModel(dev));
+        try
+        {
+            List<DiscoveredDevice> list = await Task.Run(() => _historyRepo.GetSessionDevices(sessionId));
+            if (SelectedHistorySession?.Id != sessionId) return;
+            HistoryDevices.Clear();
+            foreach (DiscoveredDevice dev in list)
+                HistoryDevices.Add(new DeviceItemViewModel(dev));
+        }
+        catch (Exception ex)
+        {
+            _logger.Warn("History", $"Failed loading devices for session #{sessionId}.", ex);
+            ShowBanner("Error", IsArabic ? "تعذر تحميل أجهزة الجلسة من السجل." : $"Failed loading session devices: {ex.Message}");
+        }
     }
 
     [RelayCommand]
@@ -374,18 +393,20 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         {
             Name = name,
             ScopeMode = SelectedScopeMode,
+            Mode = SelectedScanMode,
             ManualCidr = ManualCidr,
             RangeStartIp = RangeStartIp,
             RangeEndIp = RangeEndIp,
             TimeoutMs = TimeoutMs,
             Retries = Retries,
             PacketsPerSecond = PacketsPerSecond,
+            PassiveListenSeconds = PassiveListenSeconds,
             EnableReverseDns = EnableReverseDns
         };
 
         _settings.SavedProfiles.RemoveAll(p => p.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
         _settings.SavedProfiles.Add(profile);
-        _settingsStore.Save(_settings);
+        SaveSettingsBackground();
 
         SavedProfiles.Clear();
         foreach (ScanProfile p in _settings.SavedProfiles)
@@ -400,232 +421,263 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private async Task StartScanAsync()
     {
         if (IsScanning) return;
-
-        await RefreshDiagnosticsAsync();
-        if (!NpcapStatus.CanCapture)
-        {
-            ShowBanner("Error", NpcapStatus.DiagnosticMessage);
-            ActiveTab = NavigationTab.Diagnostics;
-            return;
-        }
-
-        if (SelectedAdapter is null)
-        {
-            ShowBanner("Error", IsArabic ? "اختر بطاقة شبكة أولاً." : "Please select a network adapter first.");
-            return;
-        }
-
-        if (!SelectedAdapter.IsSuitableForArpScan)
-        {
-            ShowBanner("Error", SelectedAdapter.UnsuitabilityReason);
-            return;
-        }
-
-        var initialConfig = new ScanConfiguration
-        {
-            Adapter = SelectedAdapter,
-            ScopeMode = SelectedScopeMode,
-            ManualCidr = ManualCidr,
-            RangeStartIp = RangeStartIp,
-            RangeEndIp = RangeEndIp,
-            TimeoutMs = TimeoutMs,
-            Retries = Retries,
-            PacketsPerSecond = PacketsPerSecond,
-            EnableReverseDns = EnableReverseDns,
-            AllowOutOfSubnetWithConfirmation = false
-        };
-
-        TargetCalculationResult preCheck = CidrCalculator.BuildTargetsForConfiguration(
-            initialConfig,
-            _settings.LargeRangeWarningThreshold,
-            _settings.MaxAllowedHosts);
-
-        bool allowOutOfSubnet = false;
-        if (!preCheck.IsSuccess)
-        {
-            if (preCheck.ErrorCode == "OUT_OF_SUBNET_REQUIRES_CONFIRMATION" && !preCheck.IsPublicRange)
-            {
-                string prompt = IsArabic
-                    ? $"النطاق المحدد ({preCheck.NormalizedRangeDisplay}) يقع خارج الشبكة الفرعية المتصلة بالبطاقة ({SelectedAdapter.CidrDisplay}).\nهل أنت متأكد من أن هذا النطاق مرتبط مباشرة بالبطاقة ومصرّح لك بفحصه؟"
-                    : $"Target range ({preCheck.NormalizedRangeDisplay}) is outside the adapter's connected subnet ({SelectedAdapter.CidrDisplay}).\nConfirm this range is directly reachable on this segment and authorized for scanning?";
-                if (!_ui.ConfirmAction("H-arpscan", prompt))
-                    return;
-
-                allowOutOfSubnet = true;
-                initialConfig = new ScanConfiguration
-                {
-                    Adapter = SelectedAdapter,
-                    ScopeMode = SelectedScopeMode,
-                    ManualCidr = ManualCidr,
-                    RangeStartIp = RangeStartIp,
-                    RangeEndIp = RangeEndIp,
-                    TimeoutMs = TimeoutMs,
-                    Retries = Retries,
-                    PacketsPerSecond = PacketsPerSecond,
-                    EnableReverseDns = EnableReverseDns,
-                    AllowOutOfSubnetWithConfirmation = true
-                };
-                preCheck = CidrCalculator.BuildTargetsForConfiguration(
-                    initialConfig,
-                    _settings.LargeRangeWarningThreshold,
-                    _settings.MaxAllowedHosts);
-            }
-
-            if (!preCheck.IsSuccess)
-            {
-                ShowBanner("Error", preCheck.ErrorMessage);
-                return;
-            }
-        }
-
-        if (preCheck.IsLargeRange)
-        {
-            string warnMsg = IsArabic
-                ? $"سيتم فحص {preCheck.Targets.Count} عنوان IPv4، وهو نطاق واسع قد يستغرق وقتاً أطول. هل تريد المتابعة؟"
-                : $"This scan targets {preCheck.Targets.Count} IPv4 addresses, which is a large range. Continue?";
-            if (!_ui.ConfirmAction("H-arpscan", warnMsg))
-                return;
-        }
-
-        Devices.Clear();
-        DisappearedDevices.Clear();
-        ComparisonSummaryText = string.Empty;
-        DiscoveredDevicesCount = 0;
-        ScannedIpsCount = preCheck.Targets.Count;
-        ProgressPercent = 0;
         IsScanning = true;
         IsPaused = false;
-        ProgressStatusText = IsArabic ? "جاري تهيئة الفحص..." : "Initializing ARP scan...";
-
-        var deviceIndex = new Dictionary<uint, DeviceItemViewModel>();
-        var pendingQueue = new ConcurrentQueue<DiscoveredDevice>();
-
-        void FlushPendingDevices()
-        {
-            if (pendingQueue.IsEmpty) return;
-
-            var latestByIp = new Dictionary<uint, DiscoveredDevice>();
-            while (pendingQueue.TryDequeue(out DiscoveredDevice? d))
-                latestByIp[d.IpNumeric] = d;
-
-            foreach (DiscoveredDevice dev in latestByIp.Values.OrderBy(x => x.IpNumeric))
-            {
-                if (!deviceIndex.TryGetValue(dev.IpNumeric, out DeviceItemViewModel? vm))
-                {
-                    vm = new DeviceItemViewModel(dev);
-                    deviceIndex[dev.IpNumeric] = vm;
-                    InsertSortedByIp(vm);
-                }
-                else
-                {
-                    vm.SyncFromModel();
-                }
-            }
-            DiscoveredDevicesCount = Devices.Count;
-        }
-
-        var uiFlushTimer = new DispatcherTimer(DispatcherPriority.Background)
-        {
-            Interval = TimeSpan.FromMilliseconds(100)
-        };
-        uiFlushTimer.Tick += (_, _) => FlushPendingDevices();
-        uiFlushTimer.Start();
-
-        _scanCts = new CancellationTokenSource();
-
-        var progressHandler = new Progress<ScanProgress>(p =>
-        {
-            ProgressPercent = p.PercentComplete;
-            DiscoveredDevicesCount = Math.Max(Devices.Count, p.DevicesFound);
-            ScanDurationDisplay = $"{p.Elapsed.TotalSeconds:0.0}s";
-            ProgressStatusText = p.State == ScanRunStatus.Paused
-                ? (IsArabic ? "متوقف مؤقتاً" : "Paused")
-                : (IsArabic
-                    ? $"الجولة {p.CurrentRound}/{p.TotalRounds} • {p.ProbesSent}/{p.TotalTargets * p.TotalRounds} حزمة • {p.CurrentTargetIp}"
-                    : $"Round {p.CurrentRound}/{p.TotalRounds} • {p.ProbesSent}/{p.TotalTargets * p.TotalRounds} probes • {p.CurrentTargetIp}");
-        });
+        bool startedExecution = false;
 
         try
         {
-            var finalConfig = new ScanConfiguration
+            await RefreshDiagnosticsAsync();
+            if (!NpcapStatus.CanCapture)
+            {
+                ShowBanner("Error", NpcapStatus.DiagnosticMessage);
+                ActiveTab = NavigationTab.Diagnostics;
+                return;
+            }
+
+            if (SelectedAdapter is null)
+            {
+                ShowBanner("Error", IsArabic ? "اختر بطاقة شبكة أولاً." : "Please select a network adapter first.");
+                return;
+            }
+
+            if (!SelectedAdapter.IsSuitableForArpScan)
+            {
+                ShowBanner("Error", SelectedAdapter.UnsuitabilityReason);
+                return;
+            }
+
+            var initialConfig = new ScanConfiguration
             {
                 Adapter = SelectedAdapter,
                 ScopeMode = SelectedScopeMode,
+                Mode = SelectedScanMode,
                 ManualCidr = ManualCidr,
                 RangeStartIp = RangeStartIp,
                 RangeEndIp = RangeEndIp,
                 TimeoutMs = TimeoutMs,
                 Retries = Retries,
                 PacketsPerSecond = PacketsPerSecond,
+                PassiveListenSeconds = PassiveListenSeconds,
                 EnableReverseDns = EnableReverseDns,
-                AllowOutOfSubnetWithConfirmation = allowOutOfSubnet
+                ProbeDiscoveredOnRetry = StrictConflictAudit,
+                AllowOutOfSubnetWithConfirmation = false
             };
 
-            ScanExecutionResult result = await _scanEngine.ExecuteScanAsync(
-                finalConfig,
-                progress: progressHandler,
-                onDeviceDiscoveredOrUpdated: dev => pendingQueue.Enqueue(dev),
-                largeRangeThreshold: _settings.LargeRangeWarningThreshold,
-                maxAllowedHosts: _settings.MaxAllowedHosts,
-                cancellationToken: _scanCts.Token);
+            TargetCalculationResult preCheck = CidrCalculator.BuildTargetsForConfiguration(
+                initialConfig,
+                _settings.LargeRangeWarningThreshold,
+                _settings.MaxAllowedHosts);
 
-            uiFlushTimer.Stop();
-            FlushPendingDevices();
-
-            await Task.Run(() =>
+            bool allowOutOfSubnet = false;
+            if (!preCheck.IsSuccess)
             {
-                _historyRepo.CompareWithLatestPrevious(result);
-                _historyRepo.SaveScanResult(result);
+                if (preCheck.ErrorCode == "OUT_OF_SUBNET_REQUIRES_CONFIRMATION" && !preCheck.IsPublicRange)
+                {
+                    string prompt = IsArabic
+                        ? $"النطاق المحدد ({preCheck.NormalizedRangeDisplay}) يقع خارج الشبكة الفرعية المتصلة بالبطاقة ({SelectedAdapter.CidrDisplay}).\nهل أنت متأكد من أن هذا النطاق مرتبط مباشرة بالبطاقة ومصرّح لك بفحصه؟"
+                        : $"Target range ({preCheck.NormalizedRangeDisplay}) is outside the adapter's connected subnet ({SelectedAdapter.CidrDisplay}).\nConfirm this range is directly reachable on this segment and authorized for scanning?";
+                    if (!_ui.ConfirmAction("H-arpscan", prompt))
+                        return;
+
+                    allowOutOfSubnet = true;
+                    initialConfig = new ScanConfiguration
+                    {
+                        Adapter = SelectedAdapter,
+                        ScopeMode = SelectedScopeMode,
+                        Mode = SelectedScanMode,
+                        ManualCidr = ManualCidr,
+                        RangeStartIp = RangeStartIp,
+                        RangeEndIp = RangeEndIp,
+                        TimeoutMs = TimeoutMs,
+                        Retries = Retries,
+                        PacketsPerSecond = PacketsPerSecond,
+                        PassiveListenSeconds = PassiveListenSeconds,
+                        EnableReverseDns = EnableReverseDns,
+                        ProbeDiscoveredOnRetry = StrictConflictAudit,
+                        AllowOutOfSubnetWithConfirmation = true
+                    };
+                    preCheck = CidrCalculator.BuildTargetsForConfiguration(
+                        initialConfig,
+                        _settings.LargeRangeWarningThreshold,
+                        _settings.MaxAllowedHosts);
+                }
+
+                if (!preCheck.IsSuccess)
+                {
+                    ShowBanner("Error", preCheck.ErrorMessage);
+                    return;
+                }
+            }
+
+            if (preCheck.IsLargeRange)
+            {
+                string warnMsg = IsArabic
+                    ? $"سيتم فحص {preCheck.Targets.Count} عنوان IPv4، وهو نطاق واسع قد يستغرق وقتاً أطول. هل تريد المتابعة؟"
+                    : $"This scan targets {preCheck.Targets.Count} IPv4 addresses, which is a large range. Continue?";
+                if (!_ui.ConfirmAction("H-arpscan", warnMsg))
+                    return;
+            }
+
+            Devices.Clear();
+            DisappearedDevices.Clear();
+            ComparisonSummaryText = string.Empty;
+            DiscoveredDevicesCount = 0;
+            ConflictsCount = 0;
+            NewDevicesCount = 0;
+            ScannedIpsCount = preCheck.Targets.Count;
+            ProgressPercent = 0;
+            ProgressStatusText = IsArabic ? "جاري تهيئة الفحص..." : "Initializing ARP scan...";
+            startedExecution = true;
+
+            var deviceIndex = new Dictionary<uint, DeviceItemViewModel>();
+            var pendingQueue = new ConcurrentQueue<DiscoveredDevice>();
+
+            void FlushPendingDevices()
+            {
+                if (pendingQueue.IsEmpty) return;
+
+                var latestByIp = new Dictionary<uint, DiscoveredDevice>();
+                while (pendingQueue.TryDequeue(out DiscoveredDevice? d))
+                    latestByIp[d.IpNumeric] = d;
+
+                foreach (DiscoveredDevice dev in latestByIp.Values.OrderBy(x => x.IpNumeric))
+                {
+                    if (!deviceIndex.TryGetValue(dev.IpNumeric, out DeviceItemViewModel? vm))
+                    {
+                        vm = new DeviceItemViewModel(dev);
+                        deviceIndex[dev.IpNumeric] = vm;
+                        InsertSortedByIp(vm);
+                    }
+                    else
+                    {
+                        vm.SyncFromModel();
+                    }
+                }
+                DiscoveredDevicesCount = Devices.Count;
+                ConflictsCount = Devices.Count(d => d.HasConflict);
+                NewDevicesCount = Devices.Count(d => d.IsNewDevice || d.Status == DeviceStatus.New);
+            }
+
+            var uiFlushTimer = new DispatcherTimer(DispatcherPriority.Background)
+            {
+                Interval = TimeSpan.FromMilliseconds(100)
+            };
+            uiFlushTimer.Tick += (_, _) => FlushPendingDevices();
+            uiFlushTimer.Start();
+
+            _scanCts = new CancellationTokenSource();
+
+            var progressHandler = new Progress<ScanProgress>(p =>
+            {
+                ProgressPercent = p.PercentComplete;
+                DiscoveredDevicesCount = Math.Max(Devices.Count, p.DevicesFound);
+                ScanDurationDisplay = $"{p.Elapsed.TotalSeconds.ToString("0.0", CultureInfo.InvariantCulture)}s";
+                ProgressStatusText = p.State == ScanRunStatus.Paused
+                    ? (IsArabic ? "متوقف مؤقتاً" : "Paused")
+                    : (IsArabic
+                        ? $"الجولة {p.CurrentRound}/{p.TotalRounds} • {p.ProbesSent}/{p.TotalTargets * p.TotalRounds} حزمة • {p.CurrentTargetIp}"
+                        : $"Round {p.CurrentRound}/{p.TotalRounds} • {p.ProbesSent}/{p.TotalTargets * p.TotalRounds} probes • {p.CurrentTargetIp}");
             });
-            _lastResult = result;
 
-            foreach (DeviceItemViewModel vm in Devices)
-                vm.SyncFromModel();
-
-            if (result.ComparisonWithPrevious is { PreviousSessionId: not null } cmp)
+            try
             {
-                foreach (DiscoveredDevice d in cmp.DisappearedDevices)
-                    DisappearedDevices.Add(new DeviceItemViewModel(d));
+                var finalConfig = new ScanConfiguration
+                {
+                    Adapter = SelectedAdapter,
+                    ScopeMode = SelectedScopeMode,
+                    Mode = SelectedScanMode,
+                    ManualCidr = ManualCidr,
+                    RangeStartIp = RangeStartIp,
+                    RangeEndIp = RangeEndIp,
+                    TimeoutMs = TimeoutMs,
+                    Retries = Retries,
+                    PacketsPerSecond = PacketsPerSecond,
+                    PassiveListenSeconds = PassiveListenSeconds,
+                    EnableReverseDns = EnableReverseDns,
+                    ProbeDiscoveredOnRetry = StrictConflictAudit,
+                    AllowOutOfSubnetWithConfirmation = allowOutOfSubnet
+                };
 
-                ComparisonSummaryText = IsArabic
-                    ? $"مقارنة بالفحص #{cmp.PreviousSessionId}: {cmp.NewDevices.Count} جهاز جديد • {cmp.DisappearedDevices.Count} اختفى • {cmp.ChangedMacDevices.Count} تغيّر MAC"
-                    : $"Compared to scan #{cmp.PreviousSessionId}: {cmp.NewDevices.Count} new • {cmp.DisappearedDevices.Count} disappeared • {cmp.ChangedMacDevices.Count} MAC changed";
+                ScanExecutionResult result = await _scanEngine.ExecuteScanAsync(
+                    finalConfig,
+                    progress: progressHandler,
+                    onDeviceDiscoveredOrUpdated: dev => pendingQueue.Enqueue(dev),
+                    largeRangeThreshold: _settings.LargeRangeWarningThreshold,
+                    maxAllowedHosts: _settings.MaxAllowedHosts,
+                    cancellationToken: _scanCts.Token);
+
+                uiFlushTimer.Stop();
+                FlushPendingDevices();
+
+                await Task.Run(() =>
+                {
+                    if (result.Summary.Status == ScanRunStatus.Completed)
+                        _historyRepo.CompareWithLatestPrevious(result);
+                    _historyRepo.SaveScanResult(result);
+                });
+                _lastResult = result;
+
+                foreach (DeviceItemViewModel vm in Devices)
+                    vm.SyncFromModel();
+
+                if (result.ComparisonWithPrevious is { PreviousSessionId: not null } cmp)
+                {
+                    foreach (DiscoveredDevice d in cmp.DisappearedDevices)
+                        DisappearedDevices.Add(new DeviceItemViewModel(d));
+
+                    ComparisonSummaryText = IsArabic
+                        ? $"مقارنة بالفحص #{cmp.PreviousSessionId}: {cmp.NewDevices.Count} جهاز جديد • {cmp.DisappearedDevices.Count} اختفى • {cmp.ChangedMacDevices.Count} تغيّر MAC"
+                        : $"Compared to scan #{cmp.PreviousSessionId}: {cmp.NewDevices.Count} new • {cmp.DisappearedDevices.Count} disappeared • {cmp.ChangedMacDevices.Count} MAC changed";
+                }
+
+                DiscoveredDevicesCount = result.Summary.DevicesFound;
+                ConflictsCount = result.Summary.ConflictsFound;
+                NewDevicesCount = result.Summary.NewDevicesCount;
+                ScannedIpsCount = result.Summary.TotalTargetsScanned;
+                LastScanTimeDisplay = result.Summary.StartedAtUtc.ToLocalTime().ToString("HH:mm:ss", CultureInfo.InvariantCulture);
+                ScanDurationDisplay = $"{result.Summary.Duration.TotalSeconds.ToString("0.00", CultureInfo.InvariantCulture)}s";
+                LiveStatsSummary = IsArabic
+                    ? $"{result.Summary.TargetRange} • {result.Summary.DevicesFound}/{result.Summary.TotalTargetsScanned} • {result.Summary.ConflictsFound} تعارض"
+                    : $"{result.Summary.TargetRange} • {result.Summary.DevicesFound}/{result.Summary.TotalTargetsScanned} • {result.Summary.ConflictsFound} conflicts";
+
+                await RefreshHistoryAsync();
+
+                if (result.Summary.Status == ScanRunStatus.Cancelled)
+                {
+                    ProgressStatusText = IsArabic ? "تم إلغاء الفحص" : "Scan Cancelled";
+                    ShowBanner("Warning", IsArabic ? "تم إلغاء الفحص بنجاح وحفظ النتائج الجزئية." : "Scan cancelled cleanly.");
+                }
+                else
+                {
+                    ProgressPercent = 100;
+                    ProgressStatusText = IsArabic ? "اكتمل الفحص" : "Scan Completed";
+                    ShowBanner("Success", IsArabic
+                        ? $"اكتمل الفحص: تم العثور على {result.Summary.DevicesFound} جهاز ({result.Summary.ConflictsFound} تعارض)."
+                        : $"Scan complete: {result.Summary.DevicesFound} devices found ({result.Summary.ConflictsFound} conflicts).");
+                }
             }
-
-            DiscoveredDevicesCount = result.Summary.DevicesFound;
-            ScannedIpsCount = result.Summary.TotalTargetsScanned;
-            LastScanTimeDisplay = result.Summary.StartedAtUtc.ToLocalTime().ToString("HH:mm:ss", CultureInfo.InvariantCulture);
-            ScanDurationDisplay = $"{result.Summary.Duration.TotalSeconds:0.00}s";
-            LiveStatsSummary = $"{result.Summary.TargetRange} • {result.Summary.DevicesFound}/{result.Summary.TotalTargetsScanned} • {result.Summary.ConflictsFound} conflicts";
-
-            await RefreshHistoryAsync();
-
-            if (result.Summary.Status == ScanRunStatus.Cancelled)
+            catch (Exception ex)
             {
-                ProgressStatusText = IsArabic ? "تم إلغاء الفحص" : "Scan Cancelled";
-                ShowBanner("Warning", IsArabic ? "تم إلغاء الفحص بنجاح وحفظ النتائج الجزئية." : "Scan cancelled cleanly.");
+                uiFlushTimer.Stop();
+                FlushPendingDevices();
+                ProgressStatusText = IsArabic ? "فشل الفحص" : "Scan Failed";
+                ShowBanner("Error", ex.Message);
             }
-            else
+            finally
             {
-                ProgressPercent = 100;
-                ProgressStatusText = IsArabic ? "اكتمل الفحص" : "Scan Completed";
-                ShowBanner("Success", IsArabic
-                    ? $"اكتمل الفحص: تم العثور على {result.Summary.DevicesFound} جهاز ({result.Summary.ConflictsFound} تعارض)."
-                    : $"Scan complete: {result.Summary.DevicesFound} devices found ({result.Summary.ConflictsFound} conflicts).");
+                uiFlushTimer.Stop();
+                _scanCts?.Dispose();
+                _scanCts = null;
             }
-        }
-        catch (Exception ex)
-        {
-            ProgressStatusText = IsArabic ? "فشل الفحص" : "Scan Failed";
-            ShowBanner("Error", ex.Message);
         }
         finally
         {
-            uiFlushTimer.Stop();
-            IsScanning = false;
-            IsPaused = false;
-            _scanCts?.Dispose();
-            _scanCts = null;
+            if (startedExecution || IsScanning)
+            {
+                IsScanning = false;
+                IsPaused = false;
+            }
         }
     }
 
@@ -686,7 +738,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private void CopyAllResults()
     {
         List<DiscoveredDevice> selected = Devices.Where(d => d.IsSelected).Select(d => d.Model).ToList();
-        IEnumerable<DiscoveredDevice> toCopy = selected.Count > 0 ? selected : Devices.Select(d => d.Model);
+        IEnumerable<DiscoveredDevice> toCopy = selected.Count > 0
+            ? selected
+            : DevicesView.Cast<DeviceItemViewModel>().Select(d => d.Model);
         string text = ReportExportService.FormatDevicesForClipboard(toCopy);
         _ui.CopyToClipboard(text);
         ShowBanner("Success", IsArabic ? "تم نسخ النتائج إلى الحافظة." : "Copied results to clipboard.");
@@ -710,11 +764,19 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             return;
         }
 
-        string? path = _ui.ShowSaveFileDialog("Export CSV", "CSV Files (*.csv)|*.csv", $"winarp-scan-{DateTime.Now:yyyyMMdd-HHmmss}.csv");
+        string? path = _ui.ShowSaveFileDialog("Export CSV", "CSV Files (*.csv)|*.csv", $"h-arpscan-{DateTime.Now:yyyyMMdd-HHmmss}.csv");
         if (string.IsNullOrWhiteSpace(path)) return;
 
-        await _exporter.ExportToCsvAsync(result, path);
-        ShowBanner("Success", IsArabic ? $"تم التصدير إلى {path}" : $"Exported CSV to {path}");
+        try
+        {
+            await _exporter.ExportToCsvAsync(result, path);
+            ShowBanner("Success", IsArabic ? $"تم التصدير إلى {path}" : $"Exported CSV to {path}");
+        }
+        catch (Exception ex)
+        {
+            _logger.Warn("Export", "CSV export failed.", ex);
+            ShowBanner("Error", IsArabic ? $"فشل تصدير CSV: {ex.Message}" : $"CSV export failed: {ex.Message}");
+        }
     }
 
     [RelayCommand]
@@ -727,11 +789,19 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             return;
         }
 
-        string? path = _ui.ShowSaveFileDialog("Export JSON", "JSON Files (*.json)|*.json", $"winarp-scan-{DateTime.Now:yyyyMMdd-HHmmss}.json");
+        string? path = _ui.ShowSaveFileDialog("Export JSON", "JSON Files (*.json)|*.json", $"h-arpscan-{DateTime.Now:yyyyMMdd-HHmmss}.json");
         if (string.IsNullOrWhiteSpace(path)) return;
 
-        await _exporter.ExportToJsonAsync(result, path);
-        ShowBanner("Success", IsArabic ? $"تم التصدير إلى {path}" : $"Exported JSON to {path}");
+        try
+        {
+            await _exporter.ExportToJsonAsync(result, path);
+            ShowBanner("Success", IsArabic ? $"تم التصدير إلى {path}" : $"Exported JSON to {path}");
+        }
+        catch (Exception ex)
+        {
+            _logger.Warn("Export", "JSON export failed.", ex);
+            ShowBanner("Error", IsArabic ? $"فشل تصدير JSON: {ex.Message}" : $"JSON export failed: {ex.Message}");
+        }
     }
 
     [RelayCommand]
@@ -744,20 +814,36 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             return;
         }
 
-        string? path = _ui.ShowSaveFileDialog("Export HTML Report", "HTML Files (*.html)|*.html", $"winarp-report-{DateTime.Now:yyyyMMdd-HHmmss}.html");
+        string? path = _ui.ShowSaveFileDialog("Export HTML Report", "HTML Files (*.html)|*.html", $"h-arpscan-report-{DateTime.Now:yyyyMMdd-HHmmss}.html");
         if (string.IsNullOrWhiteSpace(path)) return;
 
-        await _exporter.ExportToHtmlAsync(result, path, IsArabic);
-        ShowBanner("Success", IsArabic ? $"تم إنشاء التقرير: {path}" : $"Exported HTML report to {path}");
+        try
+        {
+            await _exporter.ExportToHtmlAsync(result, path, IsArabic);
+            ShowBanner("Success", IsArabic ? $"تم إنشاء التقرير: {path}" : $"Exported HTML report to {path}");
+        }
+        catch (Exception ex)
+        {
+            _logger.Warn("Export", "HTML export failed.", ex);
+            ShowBanner("Error", IsArabic ? $"فشل تصدير تقرير HTML: {ex.Message}" : $"HTML export failed: {ex.Message}");
+        }
     }
 
     [RelayCommand]
     private async Task RefreshHistoryAsync()
     {
-        List<ScanSessionSummary> sessions = await Task.Run(() => _historyRepo.GetRecentSessions(50));
-        ScanHistory.Clear();
-        foreach (ScanSessionSummary s in sessions)
-            ScanHistory.Add(s);
+        try
+        {
+            List<ScanSessionSummary> sessions = await Task.Run(() => _historyRepo.GetRecentSessions(50));
+            ScanHistory.Clear();
+            foreach (ScanSessionSummary s in sessions)
+                ScanHistory.Add(s);
+        }
+        catch (Exception ex)
+        {
+            _logger.Warn("History", "Failed loading scan history.", ex);
+            ShowBanner("Error", IsArabic ? $"تعذر قراءة السجل: {ex.Message}" : $"Failed loading history: {ex.Message}");
+        }
     }
 
     [RelayCommand]
@@ -765,10 +851,29 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     {
         ScanSessionSummary? target = session ?? SelectedHistorySession;
         if (target is null) return;
+
+        string prompt = IsArabic
+            ? $"هل تريد حذف جلسة الفحص #{target.Id} ({target.TargetRange}) من السجل نهائياً؟"
+            : $"Permanently delete scan session #{target.Id} ({target.TargetRange}) from history?";
+        if (!_ui.ConfirmAction("H-arpscan", prompt))
+            return;
+
         long id = target.Id;
-        await Task.Run(() => _historyRepo.DeleteSession(id));
-        await RefreshHistoryAsync();
-        HistoryDevices.Clear();
+        try
+        {
+            await Task.Run(() => _historyRepo.DeleteSession(id));
+            if (_lastResult?.Summary.Id == id)
+                _lastResult = null;
+            if (SelectedHistorySession?.Id == id)
+                HistoryDevices.Clear();
+            await RefreshHistoryAsync();
+            ShowBanner("Info", IsArabic ? $"تم حذف الجلسة #{id}." : $"Deleted scan session #{id}.");
+        }
+        catch (Exception ex)
+        {
+            _logger.Warn("History", $"Failed deleting session #{id}.", ex);
+            ShowBanner("Error", IsArabic ? $"فشل حذف الجلسة: {ex.Message}" : $"Failed deleting session: {ex.Message}");
+        }
     }
 
     [RelayCommand]
@@ -789,7 +894,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             int count = await _ouiLookup.ImportLocalFileAsync(path);
             _settings.LastOuiUpdateUtc = _ouiLookup.LastUpdatedUtc;
             _settings.CustomOuiFilePath = path;
-            _settingsStore.Save(_settings);
+            SaveSettingsBackground();
             RefreshOuiStats();
             ShowBanner("Success", IsArabic ? $"تم استيراد {count} سجل OUI بنجاح." : $"Imported {count} OUI records.");
         }
@@ -811,7 +916,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             IsOuiUpdating = true;
             int count = await _ouiLookup.UpdateFromOfficialIeeeAsync();
             _settings.LastOuiUpdateUtc = _ouiLookup.LastUpdatedUtc;
-            _settingsStore.Save(_settings);
+            SaveSettingsBackground();
             RefreshOuiStats();
             ShowBanner("Success", IsArabic ? $"تم تحديث قاعدة IEEE ({count} سجل)." : $"Updated OUI database from IEEE ({count} entries).");
         }
@@ -871,29 +976,51 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private async Task BackupSettingsAsync()
     {
-        string? path = _ui.ShowSaveFileDialog("Backup Settings", "JSON Files (*.json)|*.json", "winarp-settings-backup.json");
+        string? path = _ui.ShowSaveFileDialog("Backup Settings", "JSON Files (*.json)|*.json", "h-arpscan-settings-backup.json");
         if (string.IsNullOrWhiteSpace(path)) return;
-        await _settingsStore.ExportBackupAsync(_settings, path);
-        ShowBanner("Success", IsArabic ? "تم حفظ النسخة الاحتياطية للإعدادات." : "Settings backup saved.");
+        try
+        {
+            await _settingsStore.ExportBackupAsync(_settings, path);
+            ShowBanner("Success", IsArabic ? "تم حفظ النسخة الاحتياطية للإعدادات." : "Settings backup saved.");
+        }
+        catch (Exception ex)
+        {
+            _logger.Warn("Settings", "Backup export failed.", ex);
+            ShowBanner("Error", IsArabic ? $"فشل النسخ الاحتياطي: {ex.Message}" : $"Settings backup failed: {ex.Message}");
+        }
     }
 
     [RelayCommand]
     private async Task RestoreSettingsAsync()
     {
+        if (IsScanning)
+        {
+            ShowBanner("Warning", IsArabic ? "أوقف الفحص قبل استعادة الإعدادات." : "Stop the active scan before restoring settings.");
+            return;
+        }
+
         string? path = _ui.ShowOpenFileDialog("Restore Settings", "JSON Files (*.json)|*.json");
         if (string.IsNullOrWhiteSpace(path)) return;
         try
         {
-            _settings = await _settingsStore.ImportBackupAsync(path);
-            IsArabic = string.Equals(_settings.Language, "ar", StringComparison.OrdinalIgnoreCase);
-            IsDarkTheme = !string.Equals(_settings.Theme, "Light", StringComparison.OrdinalIgnoreCase);
-            TimeoutMs = _settings.DefaultTimeoutMs;
-            Retries = _settings.DefaultRetries;
-            PacketsPerSecond = _settings.DefaultPacketsPerSecond;
-            EnableReverseDns = _settings.EnableReverseDnsByDefault;
-            SavedProfiles.Clear();
-            foreach (ScanProfile p in _settings.SavedProfiles)
-                SavedProfiles.Add(p);
+            _suppressSettingsSave = true;
+            try
+            {
+                _settings = await _settingsStore.ImportBackupAsync(path);
+                IsArabic = string.Equals(_settings.Language, "ar", StringComparison.OrdinalIgnoreCase);
+                IsDarkTheme = !string.Equals(_settings.Theme, "Light", StringComparison.OrdinalIgnoreCase);
+                TimeoutMs = _settings.DefaultTimeoutMs;
+                Retries = _settings.DefaultRetries;
+                PacketsPerSecond = _settings.DefaultPacketsPerSecond;
+                EnableReverseDns = _settings.EnableReverseDnsByDefault;
+                SavedProfiles.Clear();
+                foreach (ScanProfile p in _settings.SavedProfiles)
+                    SavedProfiles.Add(p);
+            }
+            finally
+            {
+                _suppressSettingsSave = false;
+            }
             ShowBanner("Success", IsArabic ? "تمت استعادة الإعدادات." : "Settings restored.");
         }
         catch (Exception ex)
@@ -982,7 +1109,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private void UpdatePrivilegeAndNpcapLabels()
     {
         NpcapStatusSummary = NpcapStatus.CanCapture
-            ? $"Ready ({NpcapStatus.Version})"
+            ? (IsArabic ? $"جاهز ({NpcapStatus.Version})" : $"Ready ({NpcapStatus.Version})")
             : (NpcapStatus.IsInstalled ? NpcapStatus.DiagnosticCode : (IsArabic ? "غير مثبت" : "Not Installed"));
 
         PrivilegeStatusSummary = NpcapStatus.IsAdministrator
@@ -1000,7 +1127,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private void OnLogEntry(LogEntry entry)
     {
         if (_disposed) return;
-        Application.Current?.Dispatcher.BeginInvoke(DispatcherPriority.Background, () =>
+        Dispatcher? dispatcher = Application.Current?.Dispatcher;
+        if (dispatcher is null || dispatcher.HasShutdownStarted || dispatcher.HasShutdownFinished)
+            return;
+
+        dispatcher.BeginInvoke(DispatcherPriority.Background, () =>
         {
             if (_disposed) return;
             LogEntries.Add(entry);
@@ -1014,7 +1145,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         if (_disposed) return;
         _disposed = true;
         _logger.EntryLogged -= OnLogEntry;
-        try { _scanCts?.Cancel(); } catch { }
+        try { _scanCts?.Cancel(); } catch (ObjectDisposedException) { }
         _scanCts?.Dispose();
         _scanCts = null;
     }
