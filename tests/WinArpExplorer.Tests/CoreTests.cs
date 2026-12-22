@@ -808,4 +808,26 @@ public sealed class CoreTests
         Assert.Equal(1, result.Devices.Count);
         Assert.Equal("00:50:56:AA:BB:01", result.Devices[0].MacAddress);
     }
+
+    [Fact]
+    public void NativeResolvers_CoexistWithoutTypeInitializationException()
+    {
+        string tempDb = Path.Combine(Path.GetTempPath(), $"resolver-check-{Guid.NewGuid()}.db");
+        try
+        {
+            // Trigger WinSqliteNative static constructor first (same order as MainViewModel startup)
+            var repo = new SqliteHistoryRepository(tempDb);
+            Assert.Equal(0, repo.GetRecentSessions(5).Count);
+
+            // Trigger NpcapNative static constructor in the same WinArpExplorer.Core assembly.
+            // Previously threw TypeInitializationException wrapping InvalidOperationException
+            // ("A resolver is already set for the assembly.").
+            var provider = new NpcapPacketCaptureProvider();
+            _ = provider.IsAvailable(out _);
+        }
+        finally
+        {
+            if (File.Exists(tempDb)) File.Delete(tempDb);
+        }
+    }
 }

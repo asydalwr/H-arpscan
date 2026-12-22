@@ -12,7 +12,6 @@ internal static class NpcapNative
     private const uint LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR = 0x00000100;
     private const uint LOAD_LIBRARY_SEARCH_DEFAULT_DIRS = 0x00001000;
 
-    private static int _resolverRegistered;
     private static IntPtr _cachedWpcapHandle;
     private static readonly object LoadLock = new();
     private static readonly string SystemDir = Environment.GetFolderPath(Environment.SpecialFolder.System);
@@ -29,26 +28,17 @@ internal static class NpcapNative
 
     public static void EnsureResolverRegistered()
     {
-        if (Interlocked.Exchange(ref _resolverRegistered, 1) == 0)
-        {
-            NativeLibrary.SetDllImportResolver(typeof(NpcapNative).Assembly, (libraryName, _, _) =>
-            {
-                if (!string.Equals(libraryName, "wpcap.dll", StringComparison.OrdinalIgnoreCase))
-                    return IntPtr.Zero;
-
-                return TryLoadWpcapHandle(out _, out _);
-            });
-        }
+        CoreNativeLibraryResolver.EnsureRegistered();
     }
 
     public static bool TryProbeWpcapLoad(out string? resolvedPath, out string? error)
     {
         EnsureResolverRegistered();
-        IntPtr handle = TryLoadWpcapHandle(out resolvedPath, out error);
+        IntPtr handle = ResolveWpcapHandle(out resolvedPath, out error);
         return handle != IntPtr.Zero;
     }
 
-    private static IntPtr TryLoadWpcapHandle(out string? resolvedPath, out string? error)
+    internal static IntPtr ResolveWpcapHandle(out string? resolvedPath, out string? error)
     {
         resolvedPath = null;
         error = null;

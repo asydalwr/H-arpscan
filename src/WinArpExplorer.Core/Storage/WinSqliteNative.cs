@@ -15,46 +15,40 @@ internal static class WinSqliteNative
     public const int SQLITE_OPEN_CREATE = 0x00000004;
     public static readonly IntPtr SQLITE_TRANSIENT = new(-1);
 
-    private static int _resolverRegistered;
-
     static WinSqliteNative()
     {
         EnsureResolverRegistered();
     }
 
     /// <summary>
-    /// Resolves SQLite natively on Windows (System32 winsqlite3.dll) as well as Linux/macOS (libsqlite3)
-    /// without adding external NuGet dependencies.
+    /// Ensures the shared assembly-wide <see cref="NativeLibrary"/> resolver is registered
+    /// for Windows (System32 winsqlite3.dll) as well as Linux/macOS (libsqlite3).
     /// </summary>
     public static void EnsureResolverRegistered()
     {
-        if (Interlocked.Exchange(ref _resolverRegistered, 1) != 0)
-            return;
+        CoreNativeLibraryResolver.EnsureRegistered();
+    }
 
-        NativeLibrary.SetDllImportResolver(typeof(WinSqliteNative).Assembly, (libraryName, assembly, searchPath) =>
+    internal static IntPtr ResolveSqliteHandle(System.Reflection.Assembly assembly, DllImportSearchPath? searchPath)
+    {
+        if (OperatingSystem.IsWindows())
         {
-            if (!string.Equals(libraryName, DllName, StringComparison.OrdinalIgnoreCase))
-                return IntPtr.Zero;
-
-            if (OperatingSystem.IsWindows())
-            {
-                if (NativeLibrary.TryLoad(DllName, assembly, DllImportSearchPath.System32, out IntPtr winHandle))
-                    return winHandle;
-                return IntPtr.Zero;
-            }
-
-            string[] unixCandidates = OperatingSystem.IsMacOS()
-                ? new[] { "libsqlite3.dylib", "/usr/lib/libsqlite3.dylib" }
-                : new[] { "libsqlite3.so.0", "libsqlite3.so", "sqlite3" };
-
-            foreach (string candidate in unixCandidates)
-            {
-                if (NativeLibrary.TryLoad(candidate, assembly, searchPath, out IntPtr unixHandle))
-                    return unixHandle;
-            }
-
+            if (NativeLibrary.TryLoad(DllName, assembly, DllImportSearchPath.System32, out IntPtr winHandle))
+                return winHandle;
             return IntPtr.Zero;
-        });
+        }
+
+        string[] unixCandidates = OperatingSystem.IsMacOS()
+            ? new[] { "libsqlite3.dylib", "/usr/lib/libsqlite3.dylib" }
+            : new[] { "libsqlite3.so.0", "libsqlite3.so", "sqlite3" };
+
+        foreach (string candidate in unixCandidates)
+        {
+            if (NativeLibrary.TryLoad(candidate, assembly, searchPath, out IntPtr unixHandle))
+                return unixHandle;
+        }
+
+        return IntPtr.Zero;
     }
 
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
