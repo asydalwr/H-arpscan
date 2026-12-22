@@ -95,16 +95,36 @@ public enum ScanScopeMode
     SingleIp
 }
 
+public enum ScanMode
+{
+    /// <summary>Active ARP probing only (sends ARP Requests, listens for ARP Replies in target range).</summary>
+    ActiveOnly,
+    /// <summary>Self-contained C# Hybrid mode: active ARP probing and passive ARP sniffing (Requests + Replies + Gratuitous ARP) concurrently.</summary>
+    Hybrid,
+    /// <summary>Passive-only sniffing: transmits zero packets and discovers hosts from live ARP traffic.</summary>
+    PassiveOnly
+}
+
 public sealed class ScanConfiguration
 {
     public required NetworkAdapterInfo Adapter { get; init; }
     public ScanScopeMode ScopeMode { get; init; } = ScanScopeMode.AutoLocalSubnet;
+    public ScanMode Mode { get; init; } = ScanMode.ActiveOnly;
     public string ManualCidr { get; init; } = string.Empty;
     public string RangeStartIp { get; init; } = string.Empty;
     public string RangeEndIp { get; init; } = string.Empty;
     public int TimeoutMs { get; init; } = 1200;
     public int Retries { get; init; } = 2;
     public int PacketsPerSecond { get; init; } = 250;
+    /// <summary>
+    /// Extra passive listen duration in seconds after active probes finish (Hybrid),
+    /// or total sniff duration in seconds (PassiveOnly).
+    /// </summary>
+    public int PassiveListenSeconds { get; init; }
+    /// <summary>
+    /// In Hybrid/PassiveOnly modes, also record valid local-segment ARP senders outside the target range.
+    /// </summary>
+    public bool CaptureOutOfRangePassiveHosts { get; init; } = true;
     public bool EnableReverseDns { get; init; } = true;
     public bool AllowOutOfSubnetWithConfirmation { get; init; }
     /// <summary>
@@ -227,12 +247,14 @@ public sealed class ScanProfile
 {
     public string Name { get; set; } = "Default";
     public ScanScopeMode ScopeMode { get; set; } = ScanScopeMode.AutoLocalSubnet;
+    public ScanMode Mode { get; set; } = ScanMode.ActiveOnly;
     public string ManualCidr { get; set; } = string.Empty;
     public string RangeStartIp { get; set; } = string.Empty;
     public string RangeEndIp { get; set; } = string.Empty;
     public int TimeoutMs { get; set; } = 1200;
     public int Retries { get; set; } = 2;
     public int PacketsPerSecond { get; set; } = 250;
+    public int PassiveListenSeconds { get; set; }
     public bool EnableReverseDns { get; set; } = true;
 }
 

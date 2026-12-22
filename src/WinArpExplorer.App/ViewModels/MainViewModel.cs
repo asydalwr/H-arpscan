@@ -150,6 +150,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [ObservableProperty] private NetworkAdapterInfo? _selectedAdapter;
     [ObservableProperty] private string _adapterWarningText = string.Empty;
     [ObservableProperty] private ScanScopeMode _selectedScopeMode = ScanScopeMode.AutoLocalSubnet;
+    [ObservableProperty] private ScanMode _selectedScanMode = ScanMode.Hybrid;
+    [ObservableProperty] private int _passiveListenSeconds = 0;
     [ObservableProperty] private string _manualCidr = "192.168.1.0/24";
     [ObservableProperty] private string _rangeStartIp = "192.168.1.1";
     [ObservableProperty] private string _rangeEndIp = "192.168.1.254";
@@ -259,6 +261,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     {
         if (value is null) return;
         SelectedScopeMode = value.ScopeMode;
+        SelectedScanMode = value.Mode;
+        PassiveListenSeconds = value.PassiveListenSeconds;
         if (!string.IsNullOrWhiteSpace(value.ManualCidr)) ManualCidr = value.ManualCidr;
         if (!string.IsNullOrWhiteSpace(value.RangeStartIp)) RangeStartIp = value.RangeStartIp;
         if (!string.IsNullOrWhiteSpace(value.RangeEndIp)) RangeEndIp = value.RangeEndIp;
@@ -389,12 +393,14 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         {
             Name = name,
             ScopeMode = SelectedScopeMode,
+            Mode = SelectedScanMode,
             ManualCidr = ManualCidr,
             RangeStartIp = RangeStartIp,
             RangeEndIp = RangeEndIp,
             TimeoutMs = TimeoutMs,
             Retries = Retries,
             PacketsPerSecond = PacketsPerSecond,
+            PassiveListenSeconds = PassiveListenSeconds,
             EnableReverseDns = EnableReverseDns
         };
 
@@ -445,12 +451,14 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             {
                 Adapter = SelectedAdapter,
                 ScopeMode = SelectedScopeMode,
+                Mode = SelectedScanMode,
                 ManualCidr = ManualCidr,
                 RangeStartIp = RangeStartIp,
                 RangeEndIp = RangeEndIp,
                 TimeoutMs = TimeoutMs,
                 Retries = Retries,
                 PacketsPerSecond = PacketsPerSecond,
+                PassiveListenSeconds = PassiveListenSeconds,
                 EnableReverseDns = EnableReverseDns,
                 ProbeDiscoveredOnRetry = StrictConflictAudit,
                 AllowOutOfSubnetWithConfirmation = false
@@ -477,12 +485,14 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                     {
                         Adapter = SelectedAdapter,
                         ScopeMode = SelectedScopeMode,
+                        Mode = SelectedScanMode,
                         ManualCidr = ManualCidr,
                         RangeStartIp = RangeStartIp,
                         RangeEndIp = RangeEndIp,
                         TimeoutMs = TimeoutMs,
                         Retries = Retries,
                         PacketsPerSecond = PacketsPerSecond,
+                        PassiveListenSeconds = PassiveListenSeconds,
                         EnableReverseDns = EnableReverseDns,
                         ProbeDiscoveredOnRetry = StrictConflictAudit,
                         AllowOutOfSubnetWithConfirmation = true
@@ -576,12 +586,14 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 {
                     Adapter = SelectedAdapter,
                     ScopeMode = SelectedScopeMode,
+                    Mode = SelectedScanMode,
                     ManualCidr = ManualCidr,
                     RangeStartIp = RangeStartIp,
                     RangeEndIp = RangeEndIp,
                     TimeoutMs = TimeoutMs,
                     Retries = Retries,
                     PacketsPerSecond = PacketsPerSecond,
+                    PassiveListenSeconds = PassiveListenSeconds,
                     EnableReverseDns = EnableReverseDns,
                     ProbeDiscoveredOnRetry = StrictConflictAudit,
                     AllowOutOfSubnetWithConfirmation = allowOutOfSubnet

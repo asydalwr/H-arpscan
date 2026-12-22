@@ -140,6 +140,11 @@ public sealed class ArpScanEngine
         int timeoutMs = Math.Clamp(config.TimeoutMs, 100, 10000);
         int retries = Math.Clamp(config.Retries, 1, 5);
         int ratePps = Math.Clamp(config.PacketsPerSecond, 5, 2000);
+        bool passiveOnly = config.Mode == ScanMode.PassiveOnly;
+        bool passiveEnabled = config.Mode is ScanMode.Hybrid or ScanMode.PassiveOnly;
+        int passiveListenSeconds = passiveOnly
+            ? Math.Clamp(config.PassiveListenSeconds > 0 ? config.PassiveListenSeconds : 10, 1, 300)
+            : Math.Clamp(config.PassiveListenSeconds, 0, 300);
 
         DateTimeOffset startedAt = DateTimeOffset.UtcNow;
         var scanStopwatch = Stopwatch.StartNew();
@@ -152,8 +157,8 @@ public sealed class ArpScanEngine
             LocalIp = config.Adapter.IPv4Display,
             SubnetMask = config.Adapter.SubnetMaskDisplay,
             GatewayIp = config.Adapter.GatewayDisplay,
-            TargetRange = calc.NormalizedRangeDisplay,
-            TotalTargetsScanned = calc.Targets.Count,
+            TargetRange = passiveOnly ? $"{calc.NormalizedRangeDisplay} (Passive)" : calc.NormalizedRangeDisplay,
+            TotalTargetsScanned = passiveOnly ? 0 : calc.Targets.Count,
             Status = ScanRunStatus.Running
         };
 
@@ -173,14 +178,14 @@ public sealed class ArpScanEngine
         });
 
         int probesSent = 0;
-        int totalProbes = calc.Targets.Count * retries;
+        int totalProbes = passiveOnly ? 0 : calc.Targets.Count * retries;
         int currentRound = 0;
         string currentTargetDisplay = string.Empty;
 
         long minProgressIntervalTicks = (long)(Stopwatch.Frequency * 0.08); // ~12.5 Hz max UI progress rate
         long lastProgressTick = 0;
 
-        void TryReportProgress(ScanRunStatus state, string targetText, bool force = false)
+        void TryReportProgress(ScanRunStatus state, string targetText, bool force = false, double? percentOverride = null)
         {
             if (progress is null) return;
             long now = Stopwatch.GetTimestamp();
@@ -188,7 +193,7 @@ public sealed class ArpScanEngine
             lastProgressTick = now;
             progress.Report(BuildProgress(
                 calc.Targets.Count, probesSent, totalProbes, currentRound, retries,
-                discoveredMap, state, targetText, scanStopwatch.Elapsed));
+                discoveredMap, state, targetText, scanStopwatch.Elapsed, percentOverride));
         }
 
         try
@@ -206,7 +211,7 @@ public sealed class ArpScanEngine
             }
 
             adapter.SetBpfFilter("arp");
-            _logger.Info("Scanner", $"Started ARP scan on '{config.Adapter.Name}' ({calc.NormalizedRangeDisplay}, {calc.Targets.Count} targets, retries={retries}, rate={ratePps}pps, timeout={timeoutMs}ms).");
+            _logger.Info("Scanner", $"Started ARP scan ({config.Mode}) on '{config.Adapter.Name}' ({calc.NormalizedRangeDisplay}, {calc.Targets.Count} targets, retries={retries}, rate={ratePps}pps, timeout={timeoutMs}ms, passiveSec={passiveListenSeconds}).");
 
             receiverTask = Task.Factory.StartNew(() =>
             {
@@ -215,24 +220,42 @@ public sealed class ArpScanEngine
                     PacketReadStatus status = adapter.TryReadNextPacket(out byte[]? raw);
                     if (status == PacketReadStatus.PacketRead && raw is not null)
                     {
-                        if (ArpPacketCodec.TryParseArpFrame(raw, out ArpFrame? frame) &&
-                            frame is not null &&
-                            frame.Operation == ArpPacketCodec.OperationReply)
+                        if (ArpPacketCodec.TryParseArpFrame(raw, out ArpFrame? frame) && frame is not null)
                         {
+                            bool isReply = frame.Operation == ArpPacketCodec.OperationReply;
+                            bool isRequest = frame.Operation == ArpPacketCodec.OperationRequest;
+                            if (!isReply && !isRequest)
+                                continue;
+
+                            // ActiveOnly accepts only ARP Replies inside targetSet.
+                            if (!passiveEnabled && !isReply)
+                                continue;
+
                             uint senderIpNum = CidrCalculator.IpToUInt32(frame.SenderIp);
-                            if (senderIpNum == localIpNumeric || !targetSet.Contains(senderIpNum))
+                            // Ignore RFC 5227 ARP probes (0.0.0.0) and our own local IP.
+                            if (senderIpNum == 0 || senderIpNum == localIpNumeric)
+                                continue;
+
+                            bool inTargetRange = targetSet.Contains(senderIpNum);
+                            if (!inTargetRange && (!passiveEnabled || !config.CaptureOutOfRangePassiveHosts))
                                 continue;
 
                             if (IsInvalidSenderMac(frame.SenderMac))
                                 continue;
 
-                            string senderMac = ArpPacketCodec.FormatMac(frame.SenderMac);
+                            bool isGratuitous = frame.SenderIp.Equals(frame.TargetIp);
+                            bool wasActivelyProbed = sentTimestamps.TryGetValue(senderIpNum, out long sentTick);
                             double rttMs = 0;
-                            if (sentTimestamps.TryGetValue(senderIpNum, out long sentTick))
+                            if (isReply && wasActivelyProbed)
                             {
                                 rttMs = Math.Max(0.01, (Stopwatch.GetTimestamp() - sentTick) * 1000.0 / Stopwatch.Frequency);
                             }
 
+                            string discoverySourceTag = isReply
+                                ? (wasActivelyProbed ? string.Empty : "Passive (ARP Reply)")
+                                : (isGratuitous ? "Passive (Gratuitous ARP)" : "Passive (ARP Request)");
+
+                            string senderMac = ArpPacketCodec.FormatMac(frame.SenderMac);
                             DateTimeOffset now = DateTimeOffset.UtcNow;
                             DiscoveredDevice updated;
 
@@ -241,10 +264,20 @@ public sealed class ArpScanEngine
                                 if (!discoveredMap.TryGetValue(senderIpNum, out DiscoveredDevice? existing))
                                 {
                                     string vendor = _ouiLookup.LookupVendor(senderMac);
-                                    string gatewayNote = config.Adapter.GatewayAddress is not null &&
-                                        frame.SenderIp.Equals(config.Adapter.GatewayAddress)
-                                        ? "Default Gateway"
-                                        : string.Empty;
+                                    var notes = new List<string>(3);
+                                    if (config.Adapter.GatewayAddress is not null &&
+                                        frame.SenderIp.Equals(config.Adapter.GatewayAddress))
+                                    {
+                                        notes.Add("Default Gateway");
+                                    }
+                                    if (!string.IsNullOrEmpty(discoverySourceTag))
+                                    {
+                                        notes.Add(discoverySourceTag);
+                                    }
+                                    if (!inTargetRange)
+                                    {
+                                        notes.Add("Out of Range");
+                                    }
 
                                     existing = new DiscoveredDevice
                                     {
@@ -257,7 +290,7 @@ public sealed class ArpScanEngine
                                         FirstSeenUtc = now,
                                         LastSeenUtc = now,
                                         Status = DeviceStatus.Online,
-                                        Notes = gatewayNote,
+                                        Notes = string.Join("; ", notes),
                                         ReplyCount = 1
                                     };
                                     discoveredMap[senderIpNum] = existing;
@@ -270,6 +303,16 @@ public sealed class ArpScanEngine
                                     if (rttMs > 0 && (existing.ResponseTimeMs <= 0 || rttMs < existing.ResponseTimeMs))
                                     {
                                         existing.ResponseTimeMs = Math.Round(rttMs, 2);
+                                    }
+
+                                    // If a passively discovered host later responds to an active probe, note Active+Passive.
+                                    if (isReply && wasActivelyProbed &&
+                                        existing.Notes.Contains("Passive (", StringComparison.OrdinalIgnoreCase) &&
+                                        !existing.Notes.Contains("Active+Passive", StringComparison.OrdinalIgnoreCase))
+                                    {
+                                        existing.Notes = existing.Notes.Replace("Passive (Gratuitous ARP)", "Active+Passive")
+                                                                       .Replace("Passive (ARP Request)", "Active+Passive")
+                                                                       .Replace("Passive (ARP Reply)", "Active+Passive");
                                     }
 
                                     if (!string.Equals(existing.MacAddress, senderMac, StringComparison.OrdinalIgnoreCase) &&
@@ -306,81 +349,116 @@ public sealed class ArpScanEngine
                 }
             }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
 
-            // Reuse a single 60-byte Ethernet+ARP frame buffer to eliminate per-packet allocations.
-            byte[] frameBuffer = new byte[ArpPacketCodec.MinimumEthernetFrameLength];
-            ArpPacketCodec.WriteArpRequestFrame(
-                frameBuffer,
-                config.Adapter.MacBytes,
-                config.Adapter.IPv4Address,
-                calc.Targets[0]);
-
-            long pacingStartTick = Stopwatch.GetTimestamp();
-            int actualPacketsSent = 0;
-
-            for (int round = 1; round <= retries; round++)
+            if (!passiveOnly)
             {
-                currentRound = round;
-                foreach (IPAddress targetIp in calc.Targets)
+                // Reuse a single 60-byte Ethernet+ARP frame buffer to eliminate per-packet allocations.
+                byte[] frameBuffer = new byte[ArpPacketCodec.MinimumEthernetFrameLength];
+                ArpPacketCodec.WriteArpRequestFrame(
+                    frameBuffer,
+                    config.Adapter.MacBytes,
+                    config.Adapter.IPv4Address,
+                    calc.Targets[0]);
+
+                long pacingStartTick = Stopwatch.GetTimestamp();
+                int actualPacketsSent = 0;
+
+                for (int round = 1; round <= retries; round++)
+                {
+                    currentRound = round;
+                    foreach (IPAddress targetIp in calc.Targets)
+                    {
+                        cancellationToken.ThrowIfCancellationRequested();
+
+                        if (_isPaused)
+                        {
+                            TryReportProgress(ScanRunStatus.Paused, currentTargetDisplay, force: true);
+                            await WaitIfPausedAsync(cancellationToken).ConfigureAwait(false);
+                            pacingStartTick = Stopwatch.GetTimestamp();
+                            actualPacketsSent = 0;
+                        }
+
+                        uint targetNum = CidrCalculator.IpToUInt32(targetIp);
+                        currentTargetDisplay = targetIp.ToString();
+
+                        if (round > 1 && !config.ProbeDiscoveredOnRetry && discoveredMap.ContainsKey(targetNum))
+                        {
+                            probesSent++;
+                            continue;
+                        }
+
+                        double expectedElapsedMs = actualPacketsSent * 1000.0 / ratePps;
+                        double actualElapsedMs = (Stopwatch.GetTimestamp() - pacingStartTick) * 1000.0 / Stopwatch.Frequency;
+                        double aheadMs = expectedElapsedMs - actualElapsedMs;
+                        if (aheadMs >= 16.0)
+                        {
+                            await Task.Delay((int)Math.Min(aheadMs, 250), cancellationToken).ConfigureAwait(false);
+                        }
+                        else if (aheadMs >= 1.0 && ratePps <= 60)
+                        {
+                            await Task.Delay((int)Math.Ceiling(aheadMs), cancellationToken).ConfigureAwait(false);
+                        }
+
+                        ArpPacketCodec.UpdateArpRequestTargetIp(frameBuffer, targetIp);
+                        sentTimestamps[targetNum] = Stopwatch.GetTimestamp();
+                        adapter.SendPacket(frameBuffer, frameBuffer.Length);
+                        actualPacketsSent++;
+                        probesSent++;
+
+                        TryReportProgress(ScanRunStatus.Running, currentTargetDisplay);
+                    }
+                }
+
+                DateTimeOffset waitDeadline = DateTimeOffset.UtcNow.AddMilliseconds(timeoutMs);
+                while (DateTimeOffset.UtcNow < waitDeadline)
                 {
                     cancellationToken.ThrowIfCancellationRequested();
-
                     if (_isPaused)
                     {
+                        TimeSpan remainingBeforePause = waitDeadline - DateTimeOffset.UtcNow;
+                        if (remainingBeforePause < TimeSpan.Zero)
+                            remainingBeforePause = TimeSpan.Zero;
                         TryReportProgress(ScanRunStatus.Paused, currentTargetDisplay, force: true);
                         await WaitIfPausedAsync(cancellationToken).ConfigureAwait(false);
-                        pacingStartTick = Stopwatch.GetTimestamp();
-                        actualPacketsSent = 0;
-                    }
-
-                    uint targetNum = CidrCalculator.IpToUInt32(targetIp);
-                    currentTargetDisplay = targetIp.ToString();
-
-                    if (round > 1 && !config.ProbeDiscoveredOnRetry && discoveredMap.ContainsKey(targetNum))
-                    {
-                        probesSent++;
+                        waitDeadline = DateTimeOffset.UtcNow + remainingBeforePause;
                         continue;
                     }
 
-                    double expectedElapsedMs = actualPacketsSent * 1000.0 / ratePps;
-                    double actualElapsedMs = (Stopwatch.GetTimestamp() - pacingStartTick) * 1000.0 / Stopwatch.Frequency;
-                    double aheadMs = expectedElapsedMs - actualElapsedMs;
-                    if (aheadMs >= 16.0)
-                    {
-                        await Task.Delay((int)Math.Min(aheadMs, 250), cancellationToken).ConfigureAwait(false);
-                    }
-                    else if (aheadMs >= 1.0 && ratePps <= 60)
-                    {
-                        await Task.Delay((int)Math.Ceiling(aheadMs), cancellationToken).ConfigureAwait(false);
-                    }
-
-                    ArpPacketCodec.UpdateArpRequestTargetIp(frameBuffer, targetIp);
-                    sentTimestamps[targetNum] = Stopwatch.GetTimestamp();
-                    adapter.SendPacket(frameBuffer, frameBuffer.Length);
-                    actualPacketsSent++;
-                    probesSent++;
-
-                    TryReportProgress(ScanRunStatus.Running, currentTargetDisplay);
+                    TryReportProgress(ScanRunStatus.Running, "Listening for delayed replies...");
+                    int remainingMs = (int)Math.Clamp((waitDeadline - DateTimeOffset.UtcNow).TotalMilliseconds, 10, 80);
+                    await Task.Delay(remainingMs, cancellationToken).ConfigureAwait(false);
                 }
             }
 
-            DateTimeOffset waitDeadline = DateTimeOffset.UtcNow.AddMilliseconds(timeoutMs);
-            while (DateTimeOffset.UtcNow < waitDeadline)
+            if (passiveEnabled && passiveListenSeconds > 0)
             {
-                cancellationToken.ThrowIfCancellationRequested();
-                if (_isPaused)
+                TimeSpan passiveTotal = TimeSpan.FromSeconds(passiveListenSeconds);
+                DateTimeOffset passiveDeadline = DateTimeOffset.UtcNow + passiveTotal;
+                while (DateTimeOffset.UtcNow < passiveDeadline)
                 {
-                    TimeSpan remainingBeforePause = waitDeadline - DateTimeOffset.UtcNow;
-                    if (remainingBeforePause < TimeSpan.Zero)
-                        remainingBeforePause = TimeSpan.Zero;
-                    TryReportProgress(ScanRunStatus.Paused, currentTargetDisplay, force: true);
-                    await WaitIfPausedAsync(cancellationToken).ConfigureAwait(false);
-                    waitDeadline = DateTimeOffset.UtcNow + remainingBeforePause;
-                    continue;
-                }
+                    cancellationToken.ThrowIfCancellationRequested();
+                    TimeSpan remaining = passiveDeadline - DateTimeOffset.UtcNow;
+                    if (_isPaused)
+                    {
+                        if (remaining < TimeSpan.Zero)
+                            remaining = TimeSpan.Zero;
+                        TryReportProgress(ScanRunStatus.Paused, "Passive ARP sniffing paused", force: true);
+                        await WaitIfPausedAsync(cancellationToken).ConfigureAwait(false);
+                        passiveDeadline = DateTimeOffset.UtcNow + remaining;
+                        continue;
+                    }
 
-                TryReportProgress(ScanRunStatus.Running, "Listening for delayed replies...");
-                int remainingMs = (int)Math.Clamp((waitDeadline - DateTimeOffset.UtcNow).TotalMilliseconds, 10, 80);
-                await Task.Delay(remainingMs, cancellationToken).ConfigureAwait(false);
+                    double elapsedSec = (passiveTotal - remaining).TotalSeconds;
+                    double pct = passiveOnly
+                        ? Math.Clamp(elapsedSec * 100.0 / passiveTotal.TotalSeconds, 0.0, 100.0)
+                        : 100.0;
+                    int secsLeft = Math.Max(0, (int)Math.Ceiling(remaining.TotalSeconds));
+                    string msg = passiveOnly
+                        ? $"Passive ARP sniffing... ({secsLeft}s remaining)"
+                        : $"Hybrid passive listen... ({secsLeft}s remaining)";
+                    TryReportProgress(ScanRunStatus.Running, msg, percentOverride: pct);
+                    int delayMs = (int)Math.Clamp(remaining.TotalMilliseconds, 10, 100);
+                    await Task.Delay(delayMs, cancellationToken).ConfigureAwait(false);
+                }
             }
 
             summary.Status = ScanRunStatus.Completed;
@@ -496,9 +574,10 @@ public sealed class ArpScanEngine
         ConcurrentDictionary<uint, DiscoveredDevice> discoveredMap,
         ScanRunStatus state,
         string currentTargetIp,
-        TimeSpan elapsed)
+        TimeSpan elapsed,
+        double? percentOverride = null)
     {
-        double pct = totalProbes > 0 ? Math.Min(100.0, probesSent * 100.0 / totalProbes) : 0.0;
+        double pct = percentOverride ?? (totalProbes > 0 ? Math.Min(100.0, probesSent * 100.0 / totalProbes) : 0.0);
         return new ScanProgress
         {
             TotalTargets = totalTargets,

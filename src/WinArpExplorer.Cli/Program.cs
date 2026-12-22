@@ -31,7 +31,8 @@ internal static class Program
         "--oui",
         "--csv",
         "--html",
-        "--json-out"
+        "--json-out",
+        "--passive-seconds"
     };
 
     private static readonly HashSet<string> BoolFlags = new(StringComparer.OrdinalIgnoreCase)
@@ -46,6 +47,9 @@ internal static class Program
         "--resolve-dns",
         "--allow-out-of-subnet",
         "--strict-conflicts",
+        "--hybrid",
+        "--passive-only",
+        "--in-range-only",
         "--no-history"
     };
 
@@ -200,11 +204,24 @@ internal static class Program
     {
         if (!TryGetBoundedInt(values, "--timeout", 1200, 100, 10000, out int timeoutMs, out string? intErr) ||
             !TryGetBoundedInt(values, "--retries", 2, 1, 5, out int retries, out intErr) ||
-            !TryGetBoundedInt(values, "--rate", 250, 5, 2000, out int ratePps, out intErr))
+            !TryGetBoundedInt(values, "--rate", 250, 5, 2000, out int ratePps, out intErr) ||
+            !TryGetBoundedInt(values, "--passive-seconds", 0, 0, 300, out int passiveSec, out intErr))
         {
             Console.Error.WriteLine($"[ERROR] {intErr}");
             return 1;
         }
+
+        if (flags.Contains("--hybrid") && flags.Contains("--passive-only"))
+        {
+            Console.Error.WriteLine("[ERROR] --hybrid and --passive-only cannot be combined.");
+            return 1;
+        }
+
+        ScanMode scanMode = flags.Contains("--passive-only")
+            ? ScanMode.PassiveOnly
+            : flags.Contains("--hybrid")
+                ? ScanMode.Hybrid
+                : ScanMode.ActiveOnly;
 
         NpcapStatusInfo npcap = diagnostics.Inspect();
         if (!npcap.CanCapture)
@@ -257,12 +274,15 @@ internal static class Program
         {
             Adapter = selected,
             ScopeMode = scopeMode,
+            Mode = scanMode,
             ManualCidr = targetCidr ?? string.Empty,
             RangeStartIp = startIp,
             RangeEndIp = endIp,
             TimeoutMs = timeoutMs,
             Retries = retries,
             PacketsPerSecond = ratePps,
+            PassiveListenSeconds = passiveSec,
+            CaptureOutOfRangePassiveHosts = !flags.Contains("--in-range-only"),
             EnableReverseDns = flags.Contains("--resolve-dns"),
             AllowOutOfSubnetWithConfirmation = flags.Contains("--allow-out-of-subnet"),
             ProbeDiscoveredOnRetry = flags.Contains("--strict-conflicts")
@@ -455,6 +475,10 @@ Scan Options:
   --timeout <ms>                Reply wait timeout in ms (100..10000, default 1200)
   --retries <n>                 Probe rounds (1..5, default 2)
   --rate <pps>                  Packets per second (5..2000, default 250)
+  --hybrid                      Self-contained C# Hybrid mode (active probes + passive ARP sniffing)
+  --passive-only                Passive-only sniffing (zero packets transmitted; captures live ARP)
+  --passive-seconds <sec>       Extra listen seconds (Hybrid: 0..300) or duration (PassiveOnly: 1..300)
+  --in-range-only               In Hybrid/PassiveOnly modes, ignore passive senders outside target range
   --resolve-dns                 Perform passive reverse DNS hostname lookup
   --strict-conflicts            Re-probe discovered hosts on retry rounds for conflict auditing
   --allow-out-of-subnet         Allow authorized manual CIDR outside adapter subnet

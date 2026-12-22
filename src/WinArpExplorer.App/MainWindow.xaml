@@ -723,6 +723,28 @@
                                 <Grid/>
                             </DockPanel>
 
+                            <DockPanel Margin="0,0,0,7">
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <TextBlock Text="{DynamicResource LblScanMode}" FontSize="11.5" FontWeight="SemiBold"
+                                               Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                    <RadioButton Content="{DynamicResource ModeActiveOnly}" GroupName="ScanModeGrp" FontSize="11.5"
+                                                 Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,10,0" VerticalAlignment="Center"
+                                                 IsChecked="{Binding SelectedScanMode, Converter={StaticResource EnumBool}, ConverterParameter=ActiveOnly}"/>
+                                    <RadioButton Content="{DynamicResource ModeHybrid}" GroupName="ScanModeGrp" FontSize="11.5" FontWeight="SemiBold"
+                                                 Foreground="{DynamicResource AccentBrush}" Margin="0,0,10,0" VerticalAlignment="Center"
+                                                 IsChecked="{Binding SelectedScanMode, Converter={StaticResource EnumBool}, ConverterParameter=Hybrid}"/>
+                                    <RadioButton Content="{DynamicResource ModePassiveOnly}" GroupName="ScanModeGrp" FontSize="11.5"
+                                                 Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,14,0" VerticalAlignment="Center"
+                                                 IsChecked="{Binding SelectedScanMode, Converter={StaticResource EnumBool}, ConverterParameter=PassiveOnly}"/>
+                                    <TextBlock Text="{DynamicResource LblPassiveSec}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}"
+                                               VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                    <TextBox Text="{Binding PassiveListenSeconds, UpdateSourceTrigger=PropertyChanged}"
+                                             Style="{StaticResource ModernInput}" Width="58" MinHeight="26" Padding="6,2"
+                                             FlowDirection="LeftToRight" FontFamily="Consolas, Cascadia Mono" FontSize="11.5"/>
+                                </StackPanel>
+                                <Grid/>
+                            </DockPanel>
+
                             <ProgressBar Value="{Binding ProgressPercent}" Maximum="100" Height="5" Foreground="{DynamicResource AccentBrush}"
                                          Background="{DynamicResource BgInputBrush}" BorderThickness="0"/>
                         </StackPanel>

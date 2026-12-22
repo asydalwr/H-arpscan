@@ -830,4 +830,99 @@ public sealed class CoreTests
             if (File.Exists(tempDb)) File.Delete(tempDb);
         }
     }
+
+    [Fact]
+    public async Task ScanEngine_HybridMode_CapturesActiveRepliesPassiveRequestsAndGratuitousArp()
+    {
+        var provider = new MockPacketCaptureProvider();
+        var adapterInfo = CreateMockAdapter();
+
+        provider.AdapterFactory = () =>
+        {
+            var mock = new MockPacketCaptureAdapter(adapterInfo.NpcapDeviceName!);
+            mock.OnPacketSent = (frame, m) =>
+            {
+                if (ArpPacketCodec.TryParseArpFrame(frame, out ArpFrame? req) && req is not null && req.TargetIp.ToString() == "192.168.10.1")
+                {
+                    // 1) Normal active reply inside range
+                    m.EnqueueIncoming(BuildMockArpReply(new byte[] { 0x00, 0x50, 0x56, 0x00, 0x00, 0x01 }, req.TargetIp, adapterInfo.MacBytes, adapterInfo.IPv4Address!));
+                    // 2) Passive ARP Request from a neighbor host (.2) that was NOT actively replied to
+                    m.EnqueueIncoming(ArpPacketCodec.BuildArpRequestFrame(
+                        new byte[] { 0x00, 0x50, 0x56, 0x00, 0x00, 0x02 },
+                        IPAddress.Parse("192.168.10.2"),
+                        IPAddress.Parse("192.168.10.99")));
+                    // 3) Gratuitous ARP announcement from host outside target range (.250)
+                    m.EnqueueIncoming(ArpPacketCodec.BuildArpRequestFrame(
+                        new byte[] { 0x00, 0x50, 0x56, 0x00, 0x00, 0xFA },
+                        IPAddress.Parse("192.168.10.250"),
+                        IPAddress.Parse("192.168.10.250")));
+                    // 4) RFC 5227 probe with sender IP 0.0.0.0 — MUST be ignored
+                    m.EnqueueIncoming(ArpPacketCodec.BuildArpRequestFrame(
+                        new byte[] { 0x00, 0x50, 0x56, 0x00, 0x00, 0xFE },
+                        IPAddress.Any,
+                        IPAddress.Parse("192.168.10.50")));
+                }
+            };
+            return mock;
+        };
+
+        var engine = new ArpScanEngine(provider, new OuiLookupService(Path.Combine(Path.GetTempPath(), $"oui-hyb-{Guid.NewGuid()}.csv")));
+        var cfg = new ScanConfiguration
+        {
+            Adapter = adapterInfo,
+            ScopeMode = ScanScopeMode.SingleIp,
+            Mode = ScanMode.Hybrid,
+            ManualCidr = "192.168.10.1",
+            TimeoutMs = 150,
+            Retries = 1,
+            PacketsPerSecond = 500,
+            PassiveListenSeconds = 0,
+            CaptureOutOfRangePassiveHosts = true,
+            EnableReverseDns = false
+        };
+
+        ScanExecutionResult result = await engine.ExecuteScanAsync(cfg);
+        Assert.Equal(3, result.Devices.Count);
+        Assert.True(result.Devices.Any(d => d.IpAddress == "192.168.10.1"));
+        Assert.True(result.Devices.Any(d => d.IpAddress == "192.168.10.2"));
+        Assert.True(result.Devices.Any(d => d.IpAddress == "192.168.10.250"));
+        Assert.Contains("Passive (ARP Request)", result.Devices.First(d => d.IpAddress == "192.168.10.2").Notes);
+        Assert.Contains("Gratuitous ARP", result.Devices.First(d => d.IpAddress == "192.168.10.250").Notes);
+        Assert.Contains("Out of Range", result.Devices.First(d => d.IpAddress == "192.168.10.250").Notes);
+    }
+
+    [Fact]
+    public async Task ScanEngine_PassiveOnlyMode_SendsZeroPacketsAndCapturesBroadcasts()
+    {
+        var provider = new MockPacketCaptureProvider();
+        var adapterInfo = CreateMockAdapter();
+        int packetsSent = 0;
+
+        provider.AdapterFactory = () =>
+        {
+            var mock = new MockPacketCaptureAdapter(adapterInfo.NpcapDeviceName!);
+            mock.OnPacketSent = (_, _) => packetsSent++;
+            mock.EnqueueIncoming(ArpPacketCodec.BuildArpRequestFrame(
+                new byte[] { 0xB8, 0x27, 0xEB, 0x11, 0x22, 0x33 },
+                IPAddress.Parse("192.168.10.77"),
+                IPAddress.Parse("192.168.10.1")));
+            return mock;
+        };
+
+        var engine = new ArpScanEngine(provider, new OuiLookupService(Path.Combine(Path.GetTempPath(), $"oui-pas-{Guid.NewGuid()}.csv")));
+        var cfg = new ScanConfiguration
+        {
+            Adapter = adapterInfo,
+            ScopeMode = ScanScopeMode.AutoLocalSubnet,
+            Mode = ScanMode.PassiveOnly,
+            PassiveListenSeconds = 1,
+            EnableReverseDns = false
+        };
+
+        ScanExecutionResult result = await engine.ExecuteScanAsync(cfg);
+        Assert.Equal(0, packetsSent);
+        Assert.Equal(ScanRunStatus.Completed, result.Summary.Status);
+        Assert.Equal(1, result.Devices.Count);
+        Assert.Equal("192.168.10.77", result.Devices[0].IpAddress);
+    }
 }

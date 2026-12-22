@@ -154,4 +154,9 @@
     <sys:String x:Key="LblThemeLight">فاتح</sys:String>
     <sys:String x:Key="LblThemeDark">داكن</sys:String>
     <sys:String x:Key="LblVersionBadge">v2.0 • Layer-2 ARP</sys:String>
+    <sys:String x:Key="LblScanMode">نمط الفحص:</sys:String>
+    <sys:String x:Key="ModeActiveOnly">نشط فقط</sys:String>
+    <sys:String x:Key="ModeHybrid">هجين (نشط+سلبي)</sys:String>
+    <sys:String x:Key="ModePassiveOnly">سلبي فقط</sys:String>
+    <sys:String x:Key="LblPassiveSec">استماع إضافي (ث)</sys:String>
 </ResourceDictionary>
