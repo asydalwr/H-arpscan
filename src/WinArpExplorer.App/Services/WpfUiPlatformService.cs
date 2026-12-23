@@ -76,19 +76,25 @@ public sealed class WpfUiPlatformService : IUiPlatformService
         }
     }
 
-    public bool RestartAsAdministrator()
+    public bool RestartAsAdministrator(string? arguments = null)
     {
         try
         {
             string? exePath = Environment.ProcessPath;
             if (string.IsNullOrWhiteSpace(exePath)) return false;
 
-            Process.Start(new ProcessStartInfo
+            var psi = new ProcessStartInfo
             {
                 FileName = exePath,
                 UseShellExecute = true,
                 Verb = "runas"
-            });
+            };
+            if (!string.IsNullOrWhiteSpace(arguments))
+            {
+                psi.Arguments = arguments;
+            }
+
+            Process.Start(psi);
             return true;
         }
         catch
@@ -111,9 +117,9 @@ public sealed class WpfUiPlatformService : IUiPlatformService
         merged.Add(new ResourceDictionary { Source = new Uri(langUri, UriKind.Relative) });
     }
 
-    public void ShowDeviceDetails(DeviceItemViewModel device, bool isArabic)
+    public void ShowDeviceDetails(DeviceDetailsOptions options)
     {
-        var win = new DeviceDetailsWindow(device, isArabic)
+        var win = new DeviceDetailsWindow(options)
         {
             Owner = Application.Current?.MainWindow
         };

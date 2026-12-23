@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Device Details - H-arpscan"
         Icon="../Assets/h-arpscan.ico"
-        Width="580" Height="560"
+        Width="600" Height="690"
         WindowStartupLocation="CenterOwner"
         ResizeMode="CanResizeWithGrip"
         FontFamily="Segoe UI, Tahoma"
@@ -12,6 +12,11 @@
         Foreground="{DynamicResource TextPrimaryBrush}">
     <Window.Resources>
         <Geometry x:Key="IconAlert">M10.29,3.86 L1.81,18 A2,2 0 0,0 3.53,21 L20.47,21 A2,2 0 0,0 22.19,18 L13.71,3.86 A2,2 0 0,0 10.29,3.86 Z M12,9 L12,13 M12,17 L12.01,17</Geometry>
+        <Geometry x:Key="IconSwap">M16,3 L21,3 L21,8 M4,20 L21,3 M21,16 L21,21 L16,21 M15,15 L21,21 M4,4 L9,9</Geometry>
+        <Geometry x:Key="IconShield">M12,22 C12,22 20,18 20,12 L20,5 L12,2 L4,5 L4,12 C4,18 12,22 12,22 Z M9,12 L11,14 L15,10</Geometry>
+        <Geometry x:Key="IconRefresh">M21,12 A9,9 0 0,0 5.26,5.74 L3,8 M3,3 L3,8 L8,8 M3,12 A9,9 0 0,0 18.74,18.26 L21,16 M16,16 L21,16 L21,21</Geometry>
+        <Geometry x:Key="IconUndo">M3,7 L3,13 L9,13 M21,17 A9,9 0 0,0 12,8 A9,9 0 0,0 6,10.3 L3,13</Geometry>
+
         <Style TargetType="TextBlock" x:Key="MonoVal">
             <Setter Property="FontFamily" Value="Consolas, Cascadia Mono"/>
             <Setter Property="Typography.NumeralAlignment" Value="Tabular"/>
@@ -23,7 +28,7 @@
             <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
             <Setter Property="BorderBrush" Value="{DynamicResource BorderBrushTheme}"/>
             <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="Padding" Value="14,7"/>
+            <Setter Property="Padding" Value="13,7"/>
             <Setter Property="FontSize" Value="12"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
             <Setter Property="Cursor" Value="Hand"/>
@@ -37,6 +42,10 @@
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter TargetName="bd" Property="Background" Value="{DynamicResource BgHoverBrush}"/>
+                                <Setter TargetName="bd" Property="BorderBrush" Value="{DynamicResource BorderStrongBrush}"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="bd" Property="Opacity" Value="0.45"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -47,6 +56,23 @@
             <Setter Property="Background" Value="{DynamicResource AccentBrush}"/>
             <Setter Property="Foreground" Value="{DynamicResource OnAccentBrush}"/>
             <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="bd" Background="{TemplateBinding Background}" CornerRadius="6" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="bd" Property="Background" Value="{DynamicResource AccentHoverBrush}"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="bd" Property="Opacity" Value="0.45"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
         </Style>
     </Window.Resources>
 
@@ -56,11 +82,12 @@
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
             <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
         <!-- Hero Card -->
         <Border Grid.Row="0" Background="{DynamicResource BgCardBrush}" BorderBrush="{DynamicResource BorderBrushTheme}"
-                BorderThickness="1" CornerRadius="8" Padding="16,14" Margin="0,0,0,12">
+                BorderThickness="1" CornerRadius="8" Padding="16,13" Margin="0,0,0,11">
             <DockPanel>
                 <Border DockPanel.Dock="Right" Background="{Binding Status, Converter={StaticResource StatusBgBrush}}"
                         CornerRadius="12" Padding="10,4" VerticalAlignment="Center">
@@ -73,7 +100,7 @@
                 <StackPanel>
                     <TextBlock Text="{Binding IpAddress}" FontSize="22" FontWeight="Bold" Foreground="{DynamicResource AccentBrush}"
                                FontFamily="Consolas, Cascadia Mono" Typography.NumeralAlignment="Tabular" FlowDirection="LeftToRight"/>
-                    <TextBlock Text="{Binding Vendor}" FontSize="13" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,3,0,0"/>
+                    <TextBlock Text="{Binding Vendor}" FontSize="12.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,2,0,0"/>
                 </StackPanel>
             </DockPanel>
         </Border>
@@ -81,7 +108,7 @@
         <!-- Conditional Conflict Alert Callout -->
         <Border Grid.Row="1" Visibility="{Binding HasConflict, Converter={StaticResource BoolToVis}}"
                 Background="{DynamicResource DangerBgBrush}" BorderBrush="{DynamicResource DangerBrush}"
-                BorderThickness="1" CornerRadius="8" Padding="12,10" Margin="0,0,0,12">
+                BorderThickness="1" CornerRadius="8" Padding="12,9" Margin="0,0,0,11">
             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                 <Path Data="{StaticResource IconAlert}" Stroke="{DynamicResource DangerFgBrush}" StrokeThickness="1.75"
                       Width="16" Height="16" Stretch="Uniform" Margin="0,0,10,0"/>
@@ -95,50 +122,50 @@
             <Border Background="{DynamicResource BgCardBrush}" BorderBrush="{DynamicResource BorderBrushTheme}"
                     BorderThickness="1" CornerRadius="8" ClipToBounds="True">
                 <StackPanel>
-                    <Grid Margin="0" Background="{DynamicResource BgCardBrush}">
-                        <Grid.ColumnDefinitions><ColumnDefinition Width="165"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                        <TextBlock Grid.Column="0" Text="{DynamicResource DetIp}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Padding="14,9"/>
-                        <TextBlock Grid.Column="1" Text="{Binding IpAddress}" Style="{StaticResource MonoVal}" FontWeight="SemiBold" FontSize="12" Padding="8,9,14,9"/>
+                    <Grid Background="{DynamicResource BgCardBrush}">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="155"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0" Text="{DynamicResource DetIp}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Padding="14,7"/>
+                        <TextBlock Grid.Column="1" Text="{Binding IpAddress}" Style="{StaticResource MonoVal}" FontWeight="SemiBold" FontSize="12" Padding="8,7,14,7"/>
                     </Grid>
                     <Grid Background="{DynamicResource BgRowAltBrush}">
-                        <Grid.ColumnDefinitions><ColumnDefinition Width="165"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                        <TextBlock Grid.Column="0" Text="{DynamicResource DetMac}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Padding="14,9"/>
-                        <TextBlock Grid.Column="1" Text="{Binding MacDisplay}" Style="{StaticResource MonoVal}" FontWeight="SemiBold" FontSize="12" TextWrapping="Wrap" Padding="8,9,14,9"/>
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="155"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0" Text="{DynamicResource DetMac}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Padding="14,7"/>
+                        <TextBlock Grid.Column="1" Text="{Binding MacDisplay}" Style="{StaticResource MonoVal}" FontWeight="SemiBold" FontSize="12" TextWrapping="Wrap" Padding="8,7,14,7"/>
                     </Grid>
                     <Grid Background="{DynamicResource BgCardBrush}">
-                        <Grid.ColumnDefinitions><ColumnDefinition Width="165"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                        <TextBlock Grid.Column="0" Text="{DynamicResource DetVendor}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Padding="14,9"/>
-                        <TextBlock Grid.Column="1" Text="{Binding Vendor}" FontSize="12" TextWrapping="Wrap" Padding="8,9,14,9"/>
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="155"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0" Text="{DynamicResource DetVendor}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Padding="14,7"/>
+                        <TextBlock Grid.Column="1" Text="{Binding Vendor}" FontSize="12" TextWrapping="Wrap" Padding="8,7,14,7"/>
                     </Grid>
                     <Grid Background="{DynamicResource BgRowAltBrush}">
-                        <Grid.ColumnDefinitions><ColumnDefinition Width="165"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                        <TextBlock Grid.Column="0" Text="{DynamicResource DetHostname}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Padding="14,9"/>
-                        <TextBlock Grid.Column="1" Text="{Binding Hostname}" FontSize="12" TextWrapping="Wrap" Padding="8,9,14,9"/>
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="155"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0" Text="{DynamicResource DetHostname}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Padding="14,7"/>
+                        <TextBlock Grid.Column="1" Text="{Binding Hostname}" FontSize="12" TextWrapping="Wrap" Padding="8,7,14,7"/>
                     </Grid>
                     <Grid Background="{DynamicResource BgCardBrush}">
-                        <Grid.ColumnDefinitions><ColumnDefinition Width="165"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                        <TextBlock Grid.Column="0" Text="{DynamicResource DetRtt}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Padding="14,9"/>
-                        <TextBlock Grid.Column="1" Text="{Binding ResponseTimeDisplay}" Style="{StaticResource MonoVal}" FontSize="12" Padding="8,9,14,9"/>
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="155"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0" Text="{DynamicResource DetRtt}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Padding="14,7"/>
+                        <TextBlock Grid.Column="1" Text="{Binding ResponseTimeDisplay}" Style="{StaticResource MonoVal}" FontSize="12" Padding="8,7,14,7"/>
                     </Grid>
                     <Grid Background="{DynamicResource BgRowAltBrush}">
-                        <Grid.ColumnDefinitions><ColumnDefinition Width="165"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                        <TextBlock Grid.Column="0" Text="{DynamicResource DetInterface}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Padding="14,9"/>
-                        <TextBlock Grid.Column="1" Text="{Binding InterfaceName}" FontSize="12" TextWrapping="Wrap" Padding="8,9,14,9"/>
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="155"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0" Text="{DynamicResource DetInterface}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Padding="14,7"/>
+                        <TextBlock Grid.Column="1" Text="{Binding InterfaceName}" FontSize="12" TextWrapping="Wrap" Padding="8,7,14,7"/>
                     </Grid>
                     <Grid Background="{DynamicResource BgCardBrush}">
-                        <Grid.ColumnDefinitions><ColumnDefinition Width="165"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                        <TextBlock Grid.Column="0" Text="{DynamicResource DetFirstSeen}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Padding="14,9"/>
-                        <TextBlock Grid.Column="1" Text="{Binding FirstSeenLocal}" Style="{StaticResource MonoVal}" FontSize="12" Padding="8,9,14,9"/>
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="155"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0" Text="{DynamicResource DetFirstSeen}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Padding="14,7"/>
+                        <TextBlock Grid.Column="1" Text="{Binding FirstSeenLocal}" Style="{StaticResource MonoVal}" FontSize="12" Padding="8,7,14,7"/>
                     </Grid>
                     <Grid Background="{DynamicResource BgRowAltBrush}">
-                        <Grid.ColumnDefinitions><ColumnDefinition Width="165"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                        <TextBlock Grid.Column="0" Text="{DynamicResource DetLastSeen}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Padding="14,9"/>
-                        <TextBlock Grid.Column="1" Text="{Binding LastSeenLocal}" Style="{StaticResource MonoVal}" FontSize="12" Padding="8,9,14,9"/>
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="155"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0" Text="{DynamicResource DetLastSeen}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Padding="14,7"/>
+                        <TextBlock Grid.Column="1" Text="{Binding LastSeenLocal}" Style="{StaticResource MonoVal}" FontSize="12" Padding="8,7,14,7"/>
                     </Grid>
                     <Grid Background="{DynamicResource BgCardBrush}">
-                        <Grid.ColumnDefinitions><ColumnDefinition Width="165"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                        <TextBlock Grid.Column="0" Text="{DynamicResource DetStatusReplies}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Padding="14,9"/>
-                        <TextBlock Grid.Column="1" FontSize="12" Padding="8,9,14,9">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="155"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0" Text="{DynamicResource DetStatusReplies}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Padding="14,7"/>
+                        <TextBlock Grid.Column="1" FontSize="12" Padding="8,7,14,7">
                             <Run Text="{Binding Status}" FontWeight="SemiBold"/>
                             <Run Text=" ("/>
                             <Run Text="{Binding ReplyCount}"/>
@@ -146,19 +173,101 @@
                         </TextBlock>
                     </Grid>
                     <Grid Background="{DynamicResource BgRowAltBrush}">
-                        <Grid.ColumnDefinitions><ColumnDefinition Width="165"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                        <TextBlock Grid.Column="0" Text="{DynamicResource DetNotes}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Padding="14,9"/>
-                        <TextBlock Grid.Column="1" Text="{Binding Notes}" FontSize="12" TextWrapping="Wrap" Padding="8,9,14,9"/>
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="155"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0" Text="{DynamicResource DetNotes}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Padding="14,7"/>
+                        <TextBlock Grid.Column="1" Text="{Binding Notes}" FontSize="12" TextWrapping="Wrap" Padding="8,7,14,7"/>
                     </Grid>
                 </StackPanel>
             </Border>
         </ScrollViewer>
 
+        <!-- Wi-Fi MAC Changer Card (v2.2.0, Figma 6:223) -->
+        <Border Grid.Row="3" Background="{DynamicResource BgCardBrush}" BorderBrush="{DynamicResource AccentBrush}"
+                BorderThickness="1" CornerRadius="8" Padding="14" Margin="0,12,0,0">
+            <StackPanel>
+                <DockPanel Margin="0,0,0,10">
+                    <Border x:Name="BackupBadge" DockPanel.Dock="Right" Background="{DynamicResource SuccessBgBrush}"
+                            CornerRadius="10" Padding="8,2.5" Visibility="Collapsed">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Ellipse Width="6" Height="6" Fill="{DynamicResource SuccessBrush}" Margin="0,0,5,0"/>
+                            <TextBlock Text="{DynamicResource LblMacBackupReady}" FontSize="10.5" FontWeight="SemiBold"
+                                       Foreground="{DynamicResource SuccessFgBrush}"/>
+                        </StackPanel>
+                    </Border>
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Path Data="{StaticResource IconSwap}" Stroke="{DynamicResource AccentBrush}" StrokeThickness="1.75"
+                              Width="15" Height="15" Stretch="Uniform" Margin="0,0,8,0"/>
+                        <TextBlock Text="{DynamicResource LblMacChangerTitle}" FontSize="13" FontWeight="Bold"
+                                   Foreground="{DynamicResource TextPrimaryBrush}"/>
+                    </StackPanel>
+                </DockPanel>
+
+                <Border Background="{DynamicResource BgInputBrush}" BorderBrush="{DynamicResource BorderBrushTheme}"
+                        BorderThickness="1" CornerRadius="6" Padding="12,8" Margin="0,0,0,10">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0">
+                            <TextBlock x:Name="CurrentAdapterLabel" Text="{DynamicResource LblCurrentWifiMac}" FontSize="10" FontWeight="SemiBold"
+                                       Foreground="{DynamicResource TextMutedBrush}"/>
+                            <TextBlock x:Name="CurrentMacText" Style="{StaticResource MonoVal}" FontSize="13" FontWeight="Bold"
+                                       Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,2,0,0"/>
+                        </StackPanel>
+                        <Path Grid.Column="1" Data="{StaticResource IconSwap}" Stroke="{DynamicResource TextMutedBrush}" StrokeThickness="1.5"
+                              Width="14" Height="14" Stretch="Uniform" Margin="10,0" VerticalAlignment="Center"/>
+                        <StackPanel Grid.Column="2">
+                            <TextBlock Text="{DynamicResource LblTargetNewMac}" FontSize="10" FontWeight="SemiBold"
+                                       Foreground="{DynamicResource AccentBrush}"/>
+                            <TextBlock x:Name="TargetMacText" Style="{StaticResource MonoVal}" FontSize="13" FontWeight="Bold"
+                                       Foreground="{DynamicResource AccentBrush}" Margin="0,2,0,0"/>
+                        </StackPanel>
+                    </Grid>
+                </Border>
+
+                <Border Background="{DynamicResource WarningBgBrush}" BorderBrush="{DynamicResource WarningBrush}"
+                        BorderThickness="1" CornerRadius="6" Padding="10,7" Margin="0,0,0,10">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Path Data="{StaticResource IconAlert}" Stroke="{DynamicResource WarningFgBrush}" StrokeThickness="1.75"
+                              Width="14" Height="14" Stretch="Uniform" Margin="0,0,8,0"/>
+                        <TextBlock Text="{DynamicResource LblMacWarningHint}" Foreground="{DynamicResource WarningFgBrush}"
+                                   FontSize="11" TextWrapping="Wrap"/>
+                    </StackPanel>
+                </Border>
+
+                <WrapPanel>
+                    <Button x:Name="ApplyMacBtn" Click="ApplyMac_Click" Style="{StaticResource PrimaryBtn}" Margin="0,0,8,4">
+                        <StackPanel Orientation="Horizontal">
+                            <Path Data="{StaticResource IconShield}" Stroke="{DynamicResource OnAccentBrush}" StrokeThickness="1.75"
+                                  Width="13" Height="13" Stretch="Uniform" Margin="0,0,6,0"/>
+                            <TextBlock Text="{DynamicResource BtnChangeWifiMac}"/>
+                        </StackPanel>
+                    </Button>
+                    <Button x:Name="RandomLaaBtn" Click="RandomLaa_Click" Style="{StaticResource ActionBtn}" Margin="0,0,8,4">
+                        <StackPanel Orientation="Horizontal">
+                            <Path Data="{StaticResource IconRefresh}" Stroke="{DynamicResource TextPrimaryBrush}" StrokeThickness="1.75"
+                                  Width="13" Height="13" Stretch="Uniform" Margin="0,0,6,0"/>
+                            <TextBlock Text="{DynamicResource BtnRandomLaaMac}"/>
+                        </StackPanel>
+                    </Button>
+                    <Button x:Name="RestoreMacBtn" Click="RestoreMac_Click" Style="{StaticResource ActionBtn}" Margin="0,0,0,4">
+                        <StackPanel Orientation="Horizontal">
+                            <Path Data="{StaticResource IconUndo}" Stroke="{DynamicResource TextSecondaryBrush}" StrokeThickness="1.75"
+                                  Width="13" Height="13" Stretch="Uniform" Margin="0,0,6,0"/>
+                            <TextBlock Text="{DynamicResource BtnRestoreOriginalMac}"/>
+                        </StackPanel>
+                    </Button>
+                </WrapPanel>
+            </StackPanel>
+        </Border>
+
         <!-- Footer Actions -->
-        <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,14,0,0">
+        <StackPanel Grid.Row="4" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
             <Button Content="{DynamicResource BtnCopyIp}" Click="CopyIp_Click" Style="{StaticResource ActionBtn}" Margin="0,0,8,0"/>
             <Button Content="{DynamicResource BtnCopyMac}" Click="CopyMac_Click" Style="{StaticResource ActionBtn}" Margin="0,0,8,0"/>
-            <Button Content="{DynamicResource BtnClose}" Click="Close_Click" Style="{StaticResource PrimaryBtn}" Padding="20,7" IsDefault="True"/>
+            <Button Content="{DynamicResource BtnClose}" Click="Close_Click" Style="{StaticResource ActionBtn}" Padding="18,7" IsCancel="True" IsDefault="True"/>
         </StackPanel>
     </Grid>
 </Window>

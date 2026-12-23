@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Globalization;
+using System.Net.NetworkInformation;
 using System.Windows;
 using System.Windows.Data;
 using System.Windows.Threading;
@@ -36,6 +37,15 @@ public enum DeviceFilterMode
     NewOnly
 }
 
+public sealed class VendorFilterOption
+{
+    public string Key { get; init; } = string.Empty;
+    public string Label { get; init; } = string.Empty;
+    public int Count { get; init; }
+    public bool IsAll { get; init; }
+    public override string ToString() => Label;
+}
+
 public sealed partial class MainViewModel : ObservableObject, IDisposable
 {
     private readonly IAppLogger _logger;
@@ -47,9 +57,14 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private readonly SettingsStore _settingsStore;
     private readonly ReportExportService _exporter;
     private readonly IUiPlatformService _ui;
+    private readonly MacChangerService _macChanger;
 
     private AppSettings _settings;
     private CancellationTokenSource? _scanCts;
+    private CancellationTokenSource? _networkDebounceCts;
+    private string _lastNetworkSignature = string.Empty;
+    private bool _pendingNetworkRebind;
+    private (string AdapterGuid, string MacHex12, bool RestoreOriginal)? _startupMacAction;
     private ScanExecutionResult? _lastResult;
     private bool _suppressAdapterSave;
     private bool _suppressSettingsSave;
@@ -64,7 +79,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         SqliteHistoryRepository historyRepo,
         SettingsStore settingsStore,
         ReportExportService exporter,
-        IUiPlatformService ui)
+        IUiPlatformService ui,
+        MacChangerService? macChanger = null)
     {
         _logger = logger;
         _diagnostics = diagnostics;
@@ -75,6 +91,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _settingsStore = settingsStore;
         _exporter = exporter;
         _ui = ui;
+        _macChanger = macChanger ?? new MacChangerService(_logger);
 
         _settings = _settingsStore.Load();
         _isArabic = string.Equals(_settings.Language, "ar", StringComparison.OrdinalIgnoreCase);
@@ -84,9 +101,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _retries = _settings.DefaultRetries;
         _packetsPerSecond = _settings.DefaultPacketsPerSecond;
         _enableReverseDns = _settings.EnableReverseDnsByDefault;
+        _autoRefreshOnNetworkChange = _settings.AutoRefreshOnNetworkChange;
 
         DevicesView = CollectionViewSource.GetDefaultView(Devices);
         DevicesView.Filter = FilterDevice;
+        RebuildVendorFilters();
 
         foreach (ScanProfile p in _settings.SavedProfiles)
             SavedProfiles.Add(p);
@@ -95,10 +114,20 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             LogEntries.Add(entry);
 
         _logger.EntryLogged += OnLogEntry;
+        NetworkChange.NetworkAddressChanged += OnNetworkEnvironmentChanged;
+        NetworkChange.NetworkAvailabilityChanged += OnNetworkAvailabilityChanged;
 
         _ui.ApplyThemeAndLanguage(_isDarkTheme, _isArabic);
         RefreshOuiStats();
         _ = InitializeAsync();
+    }
+
+    public void QueueStartupMacAction(string[] args)
+    {
+        if (MacChangerService.TryParseStartupMacAction(args, out string guid, out string macHex12, out bool restore))
+        {
+            _startupMacAction = (guid, macHex12, restore);
+        }
     }
 
     private async Task InitializeAsync()
@@ -107,8 +136,14 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         {
             Task historyTask = RefreshHistoryAsync();
             await RefreshDiagnosticsAsync();
-            await RefreshAdaptersAsync();
+            await RefreshAdaptersAsync(isAutoTriggered: false);
             await historyTask;
+
+            if (_startupMacAction is { } pending)
+            {
+                _startupMacAction = null;
+                await ExecuteStartupMacActionAsync(pending.AdapterGuid, pending.MacHex12, pending.RestoreOriginal);
+            }
         }
         catch (Exception ex)
         {
@@ -119,6 +154,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public ObservableCollection<NetworkAdapterInfo> Adapters { get; } = new();
     public ObservableCollection<DeviceItemViewModel> Devices { get; } = new();
     public ICollectionView DevicesView { get; }
+    public ObservableCollection<VendorFilterOption> VendorFilters { get; } = new();
     public ObservableCollection<ScanSessionSummary> ScanHistory { get; } = new();
     public ObservableCollection<DeviceItemViewModel> HistoryDevices { get; } = new();
     public ObservableCollection<DeviceItemViewModel> DisappearedDevices { get; } = new();
@@ -173,6 +209,10 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     // Results Filtering & Selection
     [ObservableProperty] private string _searchText = string.Empty;
     [ObservableProperty] private DeviceFilterMode _selectedDeviceFilter = DeviceFilterMode.All;
+    [ObservableProperty] private VendorFilterOption? _selectedVendorFilter;
+    [ObservableProperty] private bool _groupByVendor;
+    [ObservableProperty] private bool _autoRefreshOnNetworkChange = true;
+    [ObservableProperty] private bool _isMacChanging;
     [ObservableProperty] private DeviceItemViewModel? _selectedDevice;
 
     // History & Diff
@@ -201,7 +241,27 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             SaveSettingsBackground();
         _ui.ApplyThemeAndLanguage(IsDarkTheme, value);
         UpdatePrivilegeAndNpcapLabels();
+        RebuildVendorFilters();
         RefreshOuiStats();
+    }
+
+    partial void OnAutoRefreshOnNetworkChangeChanged(bool value)
+    {
+        _settings.AutoRefreshOnNetworkChange = value;
+        if (!_suppressSettingsSave)
+            SaveSettingsBackground();
+    }
+
+    partial void OnSelectedVendorFilterChanged(VendorFilterOption? value) => DevicesView.Refresh();
+
+    partial void OnGroupByVendorChanged(bool value)
+    {
+        DevicesView.GroupDescriptions.Clear();
+        if (value)
+        {
+            DevicesView.GroupDescriptions.Add(new PropertyGroupDescription(nameof(DeviceItemViewModel.Vendor)));
+        }
+        DevicesView.Refresh();
     }
 
     partial void OnIsDarkThemeChanged(bool value)
@@ -331,9 +391,12 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     }
 
     [RelayCommand]
-    private async Task RefreshAdaptersAsync()
+    private Task RefreshAdaptersAsync() => RefreshAdaptersInternalAsync(isAutoTriggered: false);
+
+    private async Task RefreshAdaptersInternalAsync(bool isAutoTriggered)
     {
         string? prevId = SelectedAdapter?.Id ?? _settings.LastSelectedAdapterId;
+        string prevSignature = _lastNetworkSignature;
         (IReadOnlyList<NetworkAdapterInfo> list, string? warn) = await Task.Run(() =>
         {
             IReadOnlyList<NetworkAdapterInfo> discovered = _adapterService.DiscoverAdapters(out string? w);
@@ -341,25 +404,113 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         });
 
         _suppressAdapterSave = true;
+        NetworkAdapterInfo? newlySelected;
         try
         {
             Adapters.Clear();
             foreach (NetworkAdapterInfo a in list)
                 Adapters.Add(a);
 
-            SelectedAdapter = Adapters.FirstOrDefault(a => a.Id == prevId && a.IsSuitableForArpScan)
-                              ?? Adapters.FirstOrDefault(a => a.IsSuitableForArpScan)
-                              ?? Adapters.FirstOrDefault();
+            // Prefer previous adapter if it is still up & suitable; otherwise bind automatically to the active suitable adapter.
+            newlySelected = Adapters.FirstOrDefault(a => a.Id == prevId && a.IsSuitableForArpScan)
+                            ?? Adapters.FirstOrDefault(a => a.IsSuitableForArpScan)
+                            ?? Adapters.FirstOrDefault();
+
+            SelectedAdapter = newlySelected;
         }
         finally
         {
             _suppressAdapterSave = false;
         }
 
-        if (!string.IsNullOrWhiteSpace(warn))
+        string newSignature = NetworkAdapterService.BuildNetworkSignature(newlySelected);
+        bool signatureChanged = !string.IsNullOrEmpty(prevSignature) &&
+                                !string.Equals(prevSignature, newSignature, StringComparison.OrdinalIgnoreCase);
+        _lastNetworkSignature = newSignature;
+
+        if (isAutoTriggered && signatureChanged)
+        {
+            if (newlySelected is { IsSuitableForArpScan: true })
+            {
+                _logger.Info("NetworkWatch", $"Network changed automatically -> rebound to '{newlySelected.Name}' ({newlySelected.IPv4Display}, {newlySelected.CidrDisplay}).");
+                ShowBanner("Info", IsArabic
+                    ? $"تم التبديل إلى شبكة جديدة وتحديث الربط تلقائياً: {newlySelected.Name} ({newlySelected.IPv4Display} • {newlySelected.CidrDisplay})"
+                    : $"Network changed — automatically rebound to {newlySelected.Name} ({newlySelected.IPv4Display} • {newlySelected.CidrDisplay})");
+            }
+            else
+            {
+                ShowBanner("Warning", IsArabic
+                    ? "تم اكتشاف تغيّر في الاتصال الشبكي. لا توجد بطاقة متصلة وجاهزة للفحص حالياً."
+                    : "Network change detected. No connected adapter is currently ready for ARP scanning.");
+            }
+        }
+        else if (!string.IsNullOrWhiteSpace(warn) && !isAutoTriggered)
         {
             ShowBanner("Warning", warn);
         }
+    }
+
+    private void OnNetworkEnvironmentChanged(object? sender, EventArgs e)
+        => ScheduleAutoNetworkRebind();
+
+    private void OnNetworkAvailabilityChanged(object? sender, NetworkAvailabilityEventArgs e)
+        => ScheduleAutoNetworkRebind();
+
+    private void ScheduleAutoNetworkRebind()
+    {
+        if (_disposed || !AutoRefreshOnNetworkChange)
+            return;
+
+        if (IsScanning)
+        {
+            _pendingNetworkRebind = true;
+            return;
+        }
+
+        CancellationTokenSource cts;
+        try
+        {
+            _networkDebounceCts?.Cancel();
+            _networkDebounceCts?.Dispose();
+            cts = new CancellationTokenSource();
+            _networkDebounceCts = cts;
+        }
+        catch (ObjectDisposedException)
+        {
+            return;
+        }
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await Task.Delay(1200, cts.Token).ConfigureAwait(false);
+                if (_disposed || !AutoRefreshOnNetworkChange) return;
+
+                Dispatcher? dispatcher = Application.Current?.Dispatcher;
+                if (dispatcher is null || dispatcher.HasShutdownStarted || dispatcher.HasShutdownFinished)
+                    return;
+
+                await dispatcher.InvokeAsync(async () =>
+                {
+                    if (_disposed || !AutoRefreshOnNetworkChange) return;
+                    if (IsScanning)
+                    {
+                        _pendingNetworkRebind = true;
+                        return;
+                    }
+                    await RefreshAdaptersInternalAsync(isAutoTriggered: true);
+                }).Task.Unwrap().ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                // Debounced by a newer network change event
+            }
+            catch (Exception ex)
+            {
+                _logger.Warn("NetworkWatch", "Auto network rebind failed.", ex);
+            }
+        });
     }
 
     [RelayCommand]
@@ -557,6 +708,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 DiscoveredDevicesCount = Devices.Count;
                 ConflictsCount = Devices.Count(d => d.HasConflict);
                 NewDevicesCount = Devices.Count(d => d.IsNewDevice || d.Status == DeviceStatus.New);
+                RebuildVendorFilters();
             }
 
             var uiFlushTimer = new DispatcherTimer(DispatcherPriority.Background)
@@ -678,6 +830,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 IsScanning = false;
                 IsPaused = false;
             }
+            if (_pendingNetworkRebind && AutoRefreshOnNetworkChange && !_disposed)
+            {
+                _pendingNetworkRebind = false;
+                ScheduleAutoNetworkRebind();
+            }
         }
     }
 
@@ -747,11 +904,281 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     }
 
     [RelayCommand]
+    private void ClearFilters()
+    {
+        SearchText = string.Empty;
+        SelectedDeviceFilter = DeviceFilterMode.All;
+        SelectedVendorFilter = VendorFilters.FirstOrDefault(v => v.IsAll);
+        GroupByVendor = false;
+    }
+
+    [RelayCommand]
     private void OpenDeviceDetails(DeviceItemViewModel? item)
     {
         DeviceItemViewModel? target = item ?? SelectedDevice;
         if (target is null) return;
-        _ui.ShowDeviceDetails(target, IsArabic);
+
+        NetworkAdapterInfo? wifi = MacChangerService.SelectTargetWiFiAdapter(Adapters, SelectedAdapter);
+        string backupMac = string.Empty;
+        bool hasBackup = wifi is not null &&
+                         _settings.OriginalMacBackups.TryGetValue(wifi.Id, out backupMac!) &&
+                         !string.IsNullOrWhiteSpace(backupMac);
+
+        var options = new DeviceDetailsOptions
+        {
+            Device = target,
+            IsArabic = IsArabic,
+            TargetAdapterName = wifi?.Name ?? string.Empty,
+            CurrentAdapterMac = wifi?.MacAddress ?? "-",
+            HasOriginalBackup = hasBackup,
+            OriginalBackupMac = backupMac ?? string.Empty,
+            IsAdministrator = NpcapDiagnosticsService.IsCurrentProcessAdministrator(),
+            CanChangeMac = wifi is not null && OperatingSystem.IsWindows() && !IsScanning && !IsMacChanging,
+            OnRequestApplyMac = mac => _ = ApplyWifiMacWithPromptAsync(mac),
+            OnRequestRestoreOriginalMac = () => _ = RestoreOriginalWifiMacAsync()
+        };
+
+        _ui.ShowDeviceDetails(options);
+    }
+
+    [RelayCommand]
+    private Task CloneSelectedDeviceMacAsync(DeviceItemViewModel? item)
+    {
+        DeviceItemViewModel? target = item ?? SelectedDevice;
+        if (target is null) return Task.CompletedTask;
+        return ApplyWifiMacWithPromptAsync(target.Model.MacAddress);
+    }
+
+    [RelayCommand]
+    private async Task RestoreOriginalWifiMacAsync()
+    {
+        if (IsScanning)
+        {
+            ShowBanner("Warning", IsArabic ? "أوقف الفحص قبل استعادة عنوان MAC." : "Stop the active scan before restoring MAC address.");
+            return;
+        }
+
+        NetworkAdapterInfo? wifi = MacChangerService.SelectTargetWiFiAdapter(Adapters, SelectedAdapter);
+        if (wifi is null)
+        {
+            ShowBanner("Error", IsArabic ? "لم يتم العثور على بطاقة شبكة Wi-Fi مناسبة." : "No suitable Wi-Fi adapter found.");
+            return;
+        }
+
+        _settings.OriginalMacBackups.TryGetValue(wifi.Id, out string? origMac);
+        string prompt = IsArabic
+            ? $"سيتم استعادة عنوان MAC الأصلي ({origMac ?? "Hardware Default"}) لبطاقة '{wifi.Name}'.\nقد ينقطع الاتصال لثوانٍ أثناء إعادة تشغيل الكرت. هل تريد المتابعة؟"
+            : $"Restore the original hardware MAC ({origMac ?? "Hardware Default"}) on '{wifi.Name}'?\nConnectivity will pause briefly while the adapter restarts.";
+
+        if (!_ui.ConfirmAction("H-arpscan — Restore MAC", prompt))
+            return;
+
+        if (OperatingSystem.IsWindows() && !NpcapDiagnosticsService.IsCurrentProcessAdministrator())
+        {
+            string uacMsg = IsArabic
+                ? $"لاستعادة عنوان MAC لبطاقة '{wifi.Name}' تلقائياً يجب إعادة تشغيل H-arpscan كمسؤول (UAC).\nهل تسمح بذلك؟"
+                : $"Administrator permission (UAC) is required to restore '{wifi.Name}' MAC address.\nRestart H-arpscan as Administrator and apply automatically?";
+            if (!_ui.ConfirmAction("H-arpscan — UAC", uacMsg))
+                return;
+
+            if (MacChangerService.TryBuildSafeRestoreMacArgs(wifi.Id, out string args) && _ui.RestartAsAdministrator(args))
+            {
+                Application.Current?.Shutdown();
+            }
+            else
+            {
+                ShowBanner("Warning", IsArabic ? "تم إلغاء طلب التشغيل كمسؤول." : "Administrator elevation was cancelled or failed.");
+            }
+            return;
+        }
+
+        await ExecuteRestoreMacCoreAsync(wifi, origMac);
+    }
+
+    private async Task ApplyWifiMacWithPromptAsync(string rawTargetMac)
+    {
+        if (IsScanning)
+        {
+            ShowBanner("Warning", IsArabic ? "أوقف الفحص قبل تغيير عنوان MAC." : "Stop the active scan before changing MAC address.");
+            return;
+        }
+
+        if (!MacChangerService.TryNormalizeTargetMac(rawTargetMac, out _, out _, out string formattedMac, out string? valErr))
+        {
+            ShowBanner("Error", valErr ?? (IsArabic ? "عنوان MAC غير صالح." : "Invalid MAC address."));
+            return;
+        }
+
+        NetworkAdapterInfo? wifi = MacChangerService.SelectTargetWiFiAdapter(Adapters, SelectedAdapter);
+        if (wifi is null)
+        {
+            ShowBanner("Error", IsArabic ? "لم يتم العثور على بطاقة شبكة Wi-Fi مناسبة." : "No suitable Wi-Fi adapter found.");
+            return;
+        }
+
+        string warningMsg = IsArabic
+            ? $"هل تريد تغيير عنوان MAC لبطاقة '{wifi.Name}'\nمن: {wifi.MacAddress}\nإلى: {formattedMac}\n\nتنبيه:\n• سينقطع اتصال Wi-Fi لبضع ثوانٍ أثناء إعادة تشغيل الكرت.\n• استخدام MAC جهاز نشط على نفس الشبكة قد يسبب تعارضاً في الاتصال.\n• سيتم حفظ نسخة احتياطية من العنوان الأصلي تلقائياً."
+            : $"Change MAC address for adapter '{wifi.Name}'\nFrom: {wifi.MacAddress}\nTo:   {formattedMac}\n\nWarning:\n• Wi-Fi will disconnect briefly while the adapter restarts.\n• Cloning an active host's MAC on the same LAN may cause L2 conflicts.\n• Your original hardware MAC will be backed up automatically.";
+
+        if (!_ui.ConfirmAction("H-arpscan — Wi-Fi MAC Changer", warningMsg))
+            return;
+
+        // Persist original MAC backup synchronously BEFORE any UAC relaunch.
+        EnsureOriginalMacBackupSaved(wifi);
+
+        if (OperatingSystem.IsWindows() && !NpcapDiagnosticsService.IsCurrentProcessAdministrator())
+        {
+            string uacPrompt = IsArabic
+                ? $"يتطلب تغيير عنوان MAC صلاحيات المسؤول (Administrator / UAC).\nهل تسمح بإعادة تشغيل H-arpscan كمسؤول وتطبيق العنوان {formattedMac} تلقائياً؟"
+                : $"Changing a network adapter MAC address requires Administrator privileges (UAC).\nAllow H-arpscan to restart as Administrator and automatically apply {formattedMac}?";
+
+            if (!_ui.ConfirmAction("H-arpscan — UAC", uacPrompt))
+                return;
+
+            if (MacChangerService.TryBuildSafeApplyMacArgs(wifi.Id, formattedMac, out string args) &&
+                _ui.RestartAsAdministrator(args))
+            {
+                Application.Current?.Shutdown();
+            }
+            else
+            {
+                ShowBanner("Warning", IsArabic ? "تم إلغاء طلب التشغيل كمسؤول." : "Administrator elevation was cancelled or failed.");
+            }
+            return;
+        }
+
+        await ExecuteApplyMacCoreAsync(wifi, formattedMac);
+    }
+
+    private async Task ExecuteStartupMacActionAsync(string adapterGuid, string macHex12, bool restoreOriginal)
+    {
+        if (!Guid.TryParse(adapterGuid, out Guid parsedGuid))
+            return;
+
+        NetworkAdapterInfo? target = Adapters.FirstOrDefault(a => Guid.TryParse(a.Id, out Guid g) && g == parsedGuid);
+        if (target is null)
+        {
+            ShowBanner("Error", IsArabic ? "تعذر العثور على البطاقة المطلوبة بعد إعادة التشغيل كمسؤول." : "Target adapter not found after elevation.");
+            return;
+        }
+
+        if (restoreOriginal)
+        {
+            _settings.OriginalMacBackups.TryGetValue(target.Id, out string? orig);
+            await ExecuteRestoreMacCoreAsync(target, orig);
+        }
+        else if (MacChangerService.TryNormalizeTargetMac(macHex12, out _, out _, out string formatted, out _))
+        {
+            EnsureOriginalMacBackupSaved(target);
+            await ExecuteApplyMacCoreAsync(target, formatted);
+        }
+    }
+
+    private async Task ExecuteApplyMacCoreAsync(NetworkAdapterInfo wifi, string formattedMac)
+    {
+        IsMacChanging = true;
+        ShowBanner("Info", IsArabic ? $"جاري تغيير MAC لبطاقة '{wifi.Name}' إلى {formattedMac}..." : $"Changing MAC on '{wifi.Name}' to {formattedMac}...");
+        try
+        {
+            MacChangeResult res = await Task.Run(() => _macChanger.ApplyMacAddress(wifi, formattedMac));
+            await RefreshAdaptersInternalAsync(isAutoTriggered: false);
+
+            if (res.Status == MacChangeStatus.AppliedExact)
+            {
+                string ok = IsArabic
+                    ? $"تم تغيير عنوان MAC لبطاقة '{wifi.Name}' بنجاح إلى {res.ActualMac}."
+                    : $"Successfully changed '{wifi.Name}' MAC address to {res.ActualMac}.";
+                ShowBanner("Success", ok);
+                _ui.ShowInfo("H-arpscan — MAC Changer", ok);
+            }
+            else if (res.Status == MacChangeStatus.RejectedByDriver && !string.IsNullOrWhiteSpace(res.SuggestedLaaMac))
+            {
+                string laaPrompt = IsArabic
+                    ? $"رفض تعريف الواي فاي العنوان الدقيق ({formattedMac}) وأبقى على ({res.ActualMac}).\nتقبل معظم تعريفات Windows العناوين المحلية (LAA: 02/06/0A/0E).\n\nهل تريد تجربة النسخة المتوافقة: {res.SuggestedLaaMac}؟"
+                    : $"The Wi-Fi driver did not apply exact MAC ({formattedMac}); current MAC is ({res.ActualMac}).\nMost modern Windows Wi-Fi drivers require a Locally Administered Unicast MAC (second hex digit 2, 6, A, or E).\n\nApply compatible address {res.SuggestedLaaMac} instead?";
+
+                if (_ui.ConfirmAction("H-arpscan — LAA Fallback", laaPrompt))
+                {
+                    MacChangeResult retryRes = await Task.Run(() => _macChanger.ApplyMacAddress(wifi, res.SuggestedLaaMac));
+                    await RefreshAdaptersInternalAsync(isAutoTriggered: false);
+                    if (retryRes.IsSuccess)
+                    {
+                        string ok = IsArabic
+                            ? $"تم تطبيق عنوان LAA المتوافق بنجاح: {retryRes.ActualMac}"
+                            : $"Applied LAA-compatible MAC address: {retryRes.ActualMac}";
+                        ShowBanner("Success", ok);
+                        _ui.ShowInfo("H-arpscan — MAC Changer", ok);
+                    }
+                    else
+                    {
+                        ShowBanner("Warning", retryRes.Message);
+                    }
+                }
+                else
+                {
+                    ShowBanner("Warning", res.Message);
+                }
+            }
+            else
+            {
+                ShowBanner("Error", res.Message);
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.Error("MacChanger", "Unexpected error applying MAC.", ex);
+            ShowBanner("Error", ex.Message);
+        }
+        finally
+        {
+            IsMacChanging = false;
+        }
+    }
+
+    private async Task ExecuteRestoreMacCoreAsync(NetworkAdapterInfo wifi, string? originalMac)
+    {
+        IsMacChanging = true;
+        ShowBanner("Info", IsArabic ? $"جاري استعادة MAC الأصلي لبطاقة '{wifi.Name}'..." : $"Restoring original MAC on '{wifi.Name}'...");
+        try
+        {
+            MacChangeResult res = await Task.Run(() => _macChanger.RestoreOriginalMac(wifi, originalMac));
+            await RefreshAdaptersInternalAsync(isAutoTriggered: false);
+            if (res.IsSuccess)
+            {
+                string ok = IsArabic
+                    ? $"تمت استعادة عنوان MAC الأصلي بنجاح: {res.ActualMac}"
+                    : $"Restored original MAC address: {res.ActualMac}";
+                ShowBanner("Success", ok);
+                _ui.ShowInfo("H-arpscan — MAC Changer", ok);
+            }
+            else
+            {
+                ShowBanner("Error", res.Message);
+            }
+        }
+        finally
+        {
+            IsMacChanging = false;
+        }
+    }
+
+    private void EnsureOriginalMacBackupSaved(NetworkAdapterInfo adapter)
+    {
+        if (_settings.OriginalMacBackups.ContainsKey(adapter.Id))
+            return;
+
+        if (!MacChangerService.TryNormalizeTargetMac(adapter.MacAddress, out _, out _, out string formattedOrig, out _))
+            return;
+
+        _settings.OriginalMacBackups[adapter.Id] = formattedOrig;
+        try
+        {
+            _settingsStore.Save(_settings);
+        }
+        catch (Exception ex)
+        {
+            _logger.Warn("MacChanger", "Failed saving original MAC backup before change.", ex);
+        }
     }
 
     [RelayCommand]
@@ -1013,6 +1440,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 Retries = _settings.DefaultRetries;
                 PacketsPerSecond = _settings.DefaultPacketsPerSecond;
                 EnableReverseDns = _settings.EnableReverseDnsByDefault;
+                AutoRefreshOnNetworkChange = _settings.AutoRefreshOnNetworkChange;
                 SavedProfiles.Clear();
                 foreach (ScanProfile p in _settings.SavedProfiles)
                     SavedProfiles.Add(p);
@@ -1052,6 +1480,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             return false;
         if (SelectedDeviceFilter == DeviceFilterMode.NewOnly && !d.IsNewDevice && d.Status != DeviceStatus.New)
             return false;
+        if (SelectedVendorFilter is { IsAll: false } vf &&
+            !string.Equals(d.Vendor, vf.Key, StringComparison.OrdinalIgnoreCase))
+            return false;
 
         if (string.IsNullOrWhiteSpace(SearchText))
             return true;
@@ -1062,6 +1493,43 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                d.Vendor.Contains(q, StringComparison.OrdinalIgnoreCase) ||
                d.Hostname.Contains(q, StringComparison.OrdinalIgnoreCase) ||
                d.Notes.Contains(q, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private void RebuildVendorFilters()
+    {
+        string? previousKey = SelectedVendorFilter?.IsAll == false ? SelectedVendorFilter.Key : null;
+        string allLabel = IsArabic ? $"الكل ({Devices.Count})" : $"All ({Devices.Count})";
+
+        var grouped = Devices
+            .GroupBy(d => string.IsNullOrWhiteSpace(d.Vendor) ? "Unknown" : d.Vendor.Trim(), StringComparer.OrdinalIgnoreCase)
+            .OrderByDescending(g => g.Count())
+            .ThenBy(g => g.Key, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        var newItems = new List<VendorFilterOption>(grouped.Count + 1)
+        {
+            new VendorFilterOption { Key = "__ALL__", Label = allLabel, Count = Devices.Count, IsAll = true }
+        };
+
+        foreach (var g in grouped)
+        {
+            newItems.Add(new VendorFilterOption
+            {
+                Key = g.Key,
+                Label = $"{g.Key} ({g.Count()})",
+                Count = g.Count(),
+                IsAll = false
+            });
+        }
+
+        VendorFilters.Clear();
+        foreach (VendorFilterOption opt in newItems)
+            VendorFilters.Add(opt);
+
+        SelectedVendorFilter = previousKey is not null
+            ? VendorFilters.FirstOrDefault(v => !v.IsAll && string.Equals(v.Key, previousKey, StringComparison.OrdinalIgnoreCase))
+              ?? VendorFilters.FirstOrDefault()
+            : VendorFilters.FirstOrDefault();
     }
 
     private void InsertSortedByIp(DeviceItemViewModel vm)
@@ -1145,6 +1613,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         if (_disposed) return;
         _disposed = true;
         _logger.EntryLogged -= OnLogEntry;
+        NetworkChange.NetworkAddressChanged -= OnNetworkEnvironmentChanged;
+        NetworkChange.NetworkAvailabilityChanged -= OnNetworkAvailabilityChanged;
+        try { _networkDebounceCts?.Cancel(); } catch (ObjectDisposedException) { }
+        _networkDebounceCts?.Dispose();
+        _networkDebounceCts = null;
         try { _scanCts?.Cancel(); } catch (ObjectDisposedException) { }
         _scanCts?.Dispose();
         _scanCts = null;

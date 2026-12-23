@@ -159,4 +159,19 @@
     <sys:String x:Key="ModeHybrid">Hybrid (Active+Passive)</sys:String>
     <sys:String x:Key="ModePassiveOnly">Passive Only</sys:String>
     <sys:String x:Key="LblPassiveSec">Passive (s)</sys:String>
+
+    <sys:String x:Key="BadgeAutoRebindOn">Auto-Rebind ON</sys:String>
+    <sys:String x:Key="LblAutoRebindSetting">Auto-refresh on network switch (IP/Wi-Fi)</sys:String>
+    <sys:String x:Key="LblVendorFilter">Vendor:</sys:String>
+    <sys:String x:Key="BtnGroupByVendor">Group by Vendor</sys:String>
+    <sys:String x:Key="BtnClearFilters">Clear Filters</sys:String>
+    <sys:String x:Key="LblMacChangerTitle">Wi-Fi MAC Changer (macchanger)</sys:String>
+    <sys:String x:Key="LblCurrentWifiMac">Current Wi-Fi MAC</sys:String>
+    <sys:String x:Key="LblTargetNewMac">New Target MAC</sys:String>
+    <sys:String x:Key="LblMacBackupReady">Backup Ready</sys:String>
+    <sys:String x:Key="LblMacWarningHint">Temporarily restarts Wi-Fi. If the driver rejects the exact MAC, an LAA-compatible (02/06/0A/0E) option is offered.</sys:String>
+    <sys:String x:Key="BtnChangeWifiMac">Change Wi-Fi MAC</sys:String>
+    <sys:String x:Key="BtnRandomLaaMac">Random LAA</sys:String>
+    <sys:String x:Key="BtnRestoreOriginalMac">Restore Original</sys:String>
+    <sys:String x:Key="CtxCloneMac">Set Wi-Fi MAC to this device</sys:String>
 </ResourceDictionary>

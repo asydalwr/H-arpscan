@@ -24,6 +24,21 @@ public sealed class NetworkAdapterService
         _logger = logger ?? NullAppLogger.Instance;
     }
 
+    /// <summary>
+    /// Computes a deterministic signature of an adapter's L3 binding so network changes
+    /// (new Wi-Fi network, DHCP renewal, gateway shift, or interface switch) can be detected without flapping.
+    /// </summary>
+    public static string BuildNetworkSignature(NetworkAdapterInfo? adapter)
+    {
+        if (adapter is null)
+            return "NONE";
+
+        return $"{adapter.Id}|{adapter.IPv4Display}|{adapter.SubnetMaskDisplay}|{adapter.GatewayDisplay}|{adapter.MacAddress}|{adapter.OperationalStatus}";
+    }
+
+    public static bool HasNetworkBindingChanged(NetworkAdapterInfo? previous, NetworkAdapterInfo? current)
+        => !string.Equals(BuildNetworkSignature(previous), BuildNetworkSignature(current), StringComparison.OrdinalIgnoreCase);
+
     public IReadOnlyList<NetworkAdapterInfo> DiscoverAdapters(out string? npcapWarning)
     {
         npcapWarning = null;

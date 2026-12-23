@@ -271,10 +271,36 @@ public sealed class AppSettings
     public string? LastSelectedAdapterId { get; set; }
     public DateTimeOffset? LastOuiUpdateUtc { get; set; }
     public string? CustomOuiFilePath { get; set; }
+    public bool AutoRefreshOnNetworkChange { get; set; } = true;
+    public Dictionary<string, string> OriginalMacBackups { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     public List<ScanProfile> SavedProfiles { get; set; } = new()
     {
         new ScanProfile { Name = "Quick Scan", TimeoutMs = 700, Retries = 1, PacketsPerSecond = 500, EnableReverseDns = false },
         new ScanProfile { Name = "Standard Scan", TimeoutMs = 1200, Retries = 2, PacketsPerSecond = 250, EnableReverseDns = true },
         new ScanProfile { Name = "Detailed Scan", TimeoutMs = 2500, Retries = 3, PacketsPerSecond = 150, EnableReverseDns = true }
     };
+}
+
+public enum MacChangeStatus
+{
+    AppliedExact,
+    RejectedByDriver,
+    RestoredOriginal,
+    ElevationRequired,
+    InvalidInput,
+    AdapterNotFound,
+    UnsupportedPlatform,
+    Error
+}
+
+public sealed class MacChangeResult
+{
+    public MacChangeStatus Status { get; init; }
+    public string AdapterId { get; init; } = string.Empty;
+    public string AdapterName { get; init; } = string.Empty;
+    public string RequestedMac { get; init; } = string.Empty;
+    public string ActualMac { get; init; } = string.Empty;
+    public string SuggestedLaaMac { get; init; } = string.Empty;
+    public string Message { get; init; } = string.Empty;
+    public bool IsSuccess => Status is MacChangeStatus.AppliedExact or MacChangeStatus.RestoredOriginal;
 }
