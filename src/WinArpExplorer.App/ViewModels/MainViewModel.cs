@@ -136,7 +136,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         {
             Task historyTask = RefreshHistoryAsync();
             await RefreshDiagnosticsAsync();
-            await RefreshAdaptersAsync(isAutoTriggered: false);
+            await RefreshAdaptersInternalAsync(isAutoTriggered: false);
             await historyTask;
 
             if (_startupMacAction is { } pending)
