@@ -108,6 +108,10 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         DevicesView.Filter = FilterDevice;
         RebuildVendorFilters();
 
+        HistoryDevicesView = CollectionViewSource.GetDefaultView(HistoryDevices);
+        HistoryDevicesView.Filter = FilterHistoryDevice;
+        RebuildHistoryVendorFilters();
+
         foreach (ScanProfile p in _settings.SavedProfiles)
             SavedProfiles.Add(p);
 
@@ -158,6 +162,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public ObservableCollection<VendorFilterOption> VendorFilters { get; } = new();
     public ObservableCollection<HistorySessionItemViewModel> ScanHistory { get; } = new();
     public ObservableCollection<DeviceItemViewModel> HistoryDevices { get; } = new();
+    public ICollectionView HistoryDevicesView { get; }
+    public ObservableCollection<VendorFilterOption> HistoryVendorFilters { get; } = new();
     public ObservableCollection<DeviceItemViewModel> DisappearedDevices { get; } = new();
     public ObservableCollection<ScanProfile> SavedProfiles { get; } = new();
     public ObservableCollection<LogEntry> LogEntries { get; } = new();
@@ -218,6 +224,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     // History & Diff
     [ObservableProperty] private HistorySessionItemViewModel? _selectedHistorySession;
+    [ObservableProperty] private DeviceItemViewModel? _selectedHistoryDevice;
+    [ObservableProperty] private VendorFilterOption? _selectedHistoryVendorFilter;
+    [ObservableProperty] private bool _groupHistoryByVendor;
     [ObservableProperty] private int _selectedHistoryCount;
     [ObservableProperty] private bool _hasSelectedHistory;
     [ObservableProperty] private bool _hasHistorySessions;
@@ -252,6 +261,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _ui.ApplyThemeAndLanguage(IsDarkTheme, value);
         UpdatePrivilegeAndNpcapLabels();
         RebuildVendorFilters();
+        RebuildHistoryVendorFilters();
         RefreshOuiStats();
     }
 
@@ -290,6 +300,18 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             DevicesView.GroupDescriptions.Add(new PropertyGroupDescription(nameof(DeviceItemViewModel.Vendor)));
         }
         DevicesView.Refresh();
+    }
+
+    partial void OnSelectedHistoryVendorFilterChanged(VendorFilterOption? value) => HistoryDevicesView.Refresh();
+
+    partial void OnGroupHistoryByVendorChanged(bool value)
+    {
+        HistoryDevicesView.GroupDescriptions.Clear();
+        if (value)
+        {
+            HistoryDevicesView.GroupDescriptions.Add(new PropertyGroupDescription(nameof(DeviceItemViewModel.Vendor)));
+        }
+        HistoryDevicesView.Refresh();
     }
 
     partial void OnIsDarkThemeChanged(bool value)
@@ -363,7 +385,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     partial void OnSelectedHistorySessionChanged(HistorySessionItemViewModel? value)
     {
         UpdateHistorySelectionState();
+        SelectedHistoryDevice = null;
         HistoryDevices.Clear();
+        RebuildHistoryVendorFilters();
         if (value is null) return;
         long sessionId = value.Id;
         _ = LoadHistorySessionDevicesAsync(sessionId);
@@ -375,9 +399,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         {
             List<DiscoveredDevice> list = await Task.Run(() => _historyRepo.GetSessionDevices(sessionId));
             if (SelectedHistorySession?.Id != sessionId) return;
+            SelectedHistoryDevice = null;
             HistoryDevices.Clear();
             foreach (DiscoveredDevice dev in list)
                 HistoryDevices.Add(new DeviceItemViewModel(dev));
+            RebuildHistoryVendorFilters();
         }
         catch (Exception ex)
         {
@@ -910,7 +936,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         DeviceItemViewModel? target = item ?? SelectedDevice;
         if (target is null) return;
         _ui.CopyToClipboard(target.MacDisplay);
-        ShowBanner("Info", IsArabic ? $"تم نسخ {target.MacDisplay}" : $"Copied {target.MacDisplay}");
+        ShowBanner("Info", IsArabic ? $"تم نسخ {Ltr(target.MacDisplay)}" : $"Copied {target.MacDisplay}");
     }
 
     [RelayCommand]
@@ -941,6 +967,13 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         SelectedDeviceFilter = DeviceFilterMode.All;
         SelectedVendorFilter = VendorFilters.FirstOrDefault(v => v.IsAll);
         GroupByVendor = false;
+    }
+
+    [RelayCommand]
+    private void ClearHistoryFilters()
+    {
+        SelectedHistoryVendorFilter = HistoryVendorFilters.FirstOrDefault(v => v.IsAll);
+        GroupHistoryByVendor = false;
     }
 
     [RelayCommand]
@@ -1048,7 +1081,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
 
         string warningMsg = IsArabic
-            ? $"هل تريد تغيير عنوان MAC لبطاقة '{wifi.Name}'\nمن: {wifi.MacAddress}\nإلى: {formattedMac}\n\nتنبيه:\n• سينقطع اتصال Wi-Fi لبضع ثوانٍ أثناء إعادة تشغيل الكرت.\n• استخدام MAC جهاز نشط على نفس الشبكة قد يسبب تعارضاً في الاتصال.\n• سيتم حفظ نسخة احتياطية من العنوان الأصلي تلقائياً."
+            ? $"هل تريد تغيير عنوان MAC لبطاقة '{wifi.Name}'\nمن: {Ltr(wifi.MacAddress)}\nإلى: {Ltr(formattedMac)}\n\nتنبيه:\n• سينقطع اتصال Wi-Fi لبضع ثوانٍ أثناء إعادة تشغيل الكرت.\n• استخدام MAC جهاز نشط على نفس الشبكة قد يسبب تعارضاً في الاتصال.\n• سيتم حفظ نسخة احتياطية من العنوان الأصلي تلقائياً."
             : $"Change MAC address for adapter '{wifi.Name}'\nFrom: {wifi.MacAddress}\nTo:   {formattedMac}\n\nWarning:\n• Wi-Fi will disconnect briefly while the adapter restarts.\n• Cloning an active host's MAC on the same LAN may cause L2 conflicts.\n• Your original hardware MAC will be backed up automatically.";
 
         if (!_ui.ConfirmAction("H-arpscan — Wi-Fi MAC Changer", warningMsg))
@@ -1117,7 +1150,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             if (res.Status == MacChangeStatus.AppliedExact)
             {
                 string ok = IsArabic
-                    ? $"تم تغيير عنوان MAC لبطاقة '{wifi.Name}' بنجاح إلى {res.ActualMac}."
+                    ? $"تم تغيير عنوان MAC لبطاقة '{wifi.Name}' بنجاح إلى {Ltr(res.ActualMac)}."
                     : $"Successfully changed '{wifi.Name}' MAC address to {res.ActualMac}.";
                 ShowBanner("Success", ok);
                 _ui.ShowInfo("H-arpscan — MAC Changer", ok);
@@ -1125,7 +1158,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             else if (res.Status == MacChangeStatus.RejectedByDriver && !string.IsNullOrWhiteSpace(res.SuggestedLaaMac))
             {
                 string laaPrompt = IsArabic
-                    ? $"رفض تعريف الواي فاي العنوان الدقيق ({formattedMac}) وأبقى على ({res.ActualMac}).\nتقبل معظم تعريفات Windows العناوين المحلية (LAA: 02/06/0A/0E).\n\nهل تريد تجربة النسخة المتوافقة: {res.SuggestedLaaMac}؟"
+                    ? $"رفض تعريف الواي فاي العنوان الدقيق ({Ltr(formattedMac)}) وأبقى على ({Ltr(res.ActualMac)}).\nتقبل معظم تعريفات Windows العناوين المحلية (LAA: 02/06/0A/0E).\n\nهل تريد تجربة النسخة المتوافقة: {Ltr(res.SuggestedLaaMac)}؟"
                     : $"The Wi-Fi driver did not apply exact MAC ({formattedMac}); current MAC is ({res.ActualMac}).\nMost modern Windows Wi-Fi drivers require a Locally Administered Unicast MAC (second hex digit 2, 6, A, or E).\n\nApply compatible address {res.SuggestedLaaMac} instead?";
 
                 if (_ui.ConfirmAction("H-arpscan — LAA Fallback", laaPrompt))
@@ -1135,7 +1168,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                     if (retryRes.IsSuccess)
                     {
                         string ok = IsArabic
-                            ? $"تم تطبيق عنوان LAA المتوافق بنجاح: {retryRes.ActualMac}"
+                            ? $"تم تطبيق عنوان LAA المتوافق بنجاح: {Ltr(retryRes.ActualMac)}"
                             : $"Applied LAA-compatible MAC address: {retryRes.ActualMac}";
                         ShowBanner("Success", ok);
                         _ui.ShowInfo("H-arpscan — MAC Changer", ok);
@@ -1177,7 +1210,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             if (res.IsSuccess)
             {
                 string ok = IsArabic
-                    ? $"تمت استعادة عنوان MAC الأصلي بنجاح: {res.ActualMac}"
+                    ? $"تمت استعادة عنوان MAC الأصلي بنجاح: {Ltr(res.ActualMac)}"
                     : $"Restored original MAC address: {res.ActualMac}";
                 ShowBanner("Success", ok);
                 _ui.ShowInfo("H-arpscan — MAC Changer", ok);
@@ -1192,6 +1225,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             IsMacChanging = false;
         }
     }
+
+    private static string Ltr(string value) => $"\u200E{value}\u200E";
 
     private void EnsureOriginalMacBackupSaved(NetworkAdapterInfo adapter)
     {
@@ -1723,6 +1758,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         return null;
     }
 
+    private static string NormalizeVendorName(string? vendor)
+        => string.IsNullOrWhiteSpace(vendor) ? "Unknown" : vendor.Trim();
+
     private bool FilterDevice(object obj)
     {
         if (obj is not DeviceItemViewModel d) return false;
@@ -1732,7 +1770,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         if (SelectedDeviceFilter == DeviceFilterMode.NewOnly && !d.IsNewDevice && d.Status != DeviceStatus.New)
             return false;
         if (SelectedVendorFilter is { IsAll: false } vf &&
-            !string.Equals(d.Vendor, vf.Key, StringComparison.OrdinalIgnoreCase))
+            !string.Equals(NormalizeVendorName(d.Vendor), vf.Key, StringComparison.OrdinalIgnoreCase))
             return false;
 
         if (string.IsNullOrWhiteSpace(SearchText))
@@ -1746,20 +1784,40 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                d.Notes.Contains(q, StringComparison.OrdinalIgnoreCase);
     }
 
-    private void RebuildVendorFilters()
+    private bool FilterHistoryDevice(object obj)
     {
-        string? previousKey = SelectedVendorFilter?.IsAll == false ? SelectedVendorFilter.Key : null;
-        string allLabel = IsArabic ? $"الكل ({Devices.Count})" : $"All ({Devices.Count})";
+        if (obj is not DeviceItemViewModel d) return false;
 
-        var grouped = Devices
-            .GroupBy(d => string.IsNullOrWhiteSpace(d.Vendor) ? "Unknown" : d.Vendor.Trim(), StringComparer.OrdinalIgnoreCase)
+        if (SelectedHistoryVendorFilter is { IsAll: false } vf &&
+            !string.Equals(NormalizeVendorName(d.Vendor), vf.Key, StringComparison.OrdinalIgnoreCase))
+            return false;
+
+        return true;
+    }
+
+    private void RebuildVendorFilters()
+        => SelectedVendorFilter = RebuildVendorFiltersFor(Devices, VendorFilters, SelectedVendorFilter);
+
+    private void RebuildHistoryVendorFilters()
+        => SelectedHistoryVendorFilter = RebuildVendorFiltersFor(HistoryDevices, HistoryVendorFilters, SelectedHistoryVendorFilter);
+
+    private VendorFilterOption? RebuildVendorFiltersFor(
+        ICollection<DeviceItemViewModel> source,
+        ObservableCollection<VendorFilterOption> target,
+        VendorFilterOption? currentSelected)
+    {
+        string? previousKey = currentSelected?.IsAll == false ? currentSelected.Key : null;
+        string allLabel = IsArabic ? $"الكل ({source.Count})" : $"All ({source.Count})";
+
+        var grouped = source
+            .GroupBy(d => NormalizeVendorName(d.Vendor), StringComparer.OrdinalIgnoreCase)
             .OrderByDescending(g => g.Count())
             .ThenBy(g => g.Key, StringComparer.OrdinalIgnoreCase)
             .ToList();
 
         var newItems = new List<VendorFilterOption>(grouped.Count + 1)
         {
-            new VendorFilterOption { Key = "__ALL__", Label = allLabel, Count = Devices.Count, IsAll = true }
+            new VendorFilterOption { Key = "__ALL__", Label = allLabel, Count = source.Count, IsAll = true }
         };
 
         foreach (var g in grouped)
@@ -1773,14 +1831,14 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             });
         }
 
-        VendorFilters.Clear();
+        target.Clear();
         foreach (VendorFilterOption opt in newItems)
-            VendorFilters.Add(opt);
+            target.Add(opt);
 
-        SelectedVendorFilter = previousKey is not null
-            ? VendorFilters.FirstOrDefault(v => !v.IsAll && string.Equals(v.Key, previousKey, StringComparison.OrdinalIgnoreCase))
-              ?? VendorFilters.FirstOrDefault()
-            : VendorFilters.FirstOrDefault();
+        return previousKey is not null
+            ? target.FirstOrDefault(v => !v.IsAll && string.Equals(v.Key, previousKey, StringComparison.OrdinalIgnoreCase))
+              ?? target.FirstOrDefault()
+            : target.FirstOrDefault();
     }
 
     private void InsertSortedByIp(DeviceItemViewModel vm)
