@@ -42,7 +42,7 @@ jobs:
         run: |
           $selfContained = if ("${{ github.event_name }}" -eq "workflow_dispatch") { "${{ inputs.self_contained }}" } else { "true" }
           $refName = "${{ github.ref_name }}"
-          $version = if ($refName -match '^v(\d+\.\d+\.\d+)$') { $Matches[1] } else { "2.2.3" }
+          $version = if ($refName -match '^v(\d+\.\d+\.\d+)$') { $Matches[1] } else { "2.2.4" }
           $installerName = "H-arpscanSetup-$version.exe"
           "self_contained=$selfContained" >> $env:GITHUB_OUTPUT
           "version=$version" >> $env:GITHUB_OUTPUT
