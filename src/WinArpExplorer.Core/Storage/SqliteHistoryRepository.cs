@@ -433,6 +433,82 @@ ORDER BY ip_numeric ASC;";
         }
     }
 
+    public int DeleteSessions(IEnumerable<long> sessionIds)
+    {
+        ArgumentNullException.ThrowIfNull(sessionIds);
+        List<long> ids = sessionIds.Distinct().ToList();
+        if (ids.Count == 0)
+            return 0;
+
+        lock (_dbLock)
+        {
+            using var conn = OpenConnection();
+            ExecuteNonQuery(conn, "BEGIN TRANSACTION;");
+            try
+            {
+                IntPtr delDevicesStmt = Prepare(conn, "DELETE FROM scan_devices WHERE session_id = ?1;");
+                IntPtr delSessionStmt = Prepare(conn, "DELETE FROM scan_sessions WHERE id = ?1;");
+                int deletedSessions = 0;
+                try
+                {
+                    foreach (long id in ids)
+                    {
+                        WinSqliteNative.sqlite3_reset(delDevicesStmt);
+                        WinSqliteNative.sqlite3_clear_bindings(delDevicesStmt);
+                        BindInt64(delDevicesStmt, 1, id);
+                        int rcDev = WinSqliteNative.sqlite3_step(delDevicesStmt);
+                        if (rcDev != WinSqliteNative.SQLITE_DONE)
+                            throw new InvalidOperationException($"SQLite delete error ({rcDev}): {WinSqliteNative.GetErrorMessage(conn.Handle)}");
+
+                        WinSqliteNative.sqlite3_reset(delSessionStmt);
+                        WinSqliteNative.sqlite3_clear_bindings(delSessionStmt);
+                        BindInt64(delSessionStmt, 1, id);
+                        int rcSes = WinSqliteNative.sqlite3_step(delSessionStmt);
+                        if (rcSes != WinSqliteNative.SQLITE_DONE)
+                            throw new InvalidOperationException($"SQLite delete error ({rcSes}): {WinSqliteNative.GetErrorMessage(conn.Handle)}");
+
+                        deletedSessions += WinSqliteNative.sqlite3_changes(conn.Handle);
+                    }
+                }
+                finally
+                {
+                    WinSqliteNative.sqlite3_finalize(delDevicesStmt);
+                    WinSqliteNative.sqlite3_finalize(delSessionStmt);
+                }
+
+                ExecuteNonQuery(conn, "COMMIT;");
+                return deletedSessions;
+            }
+            catch
+            {
+                try { ExecuteNonQuery(conn, "ROLLBACK;"); } catch (Exception rbEx) { _logger.Debug("SQLite", $"Batch delete rollback failed: {rbEx.Message}"); }
+                throw;
+            }
+        }
+    }
+
+    public int DeleteAllSessions()
+    {
+        lock (_dbLock)
+        {
+            using var conn = OpenConnection();
+            ExecuteNonQuery(conn, "BEGIN TRANSACTION;");
+            try
+            {
+                ExecuteNonQuery(conn, "DELETE FROM scan_devices;");
+                ExecuteNonQuery(conn, "DELETE FROM scan_sessions;");
+                int deletedSessions = WinSqliteNative.sqlite3_changes(conn.Handle);
+                ExecuteNonQuery(conn, "COMMIT;");
+                return deletedSessions;
+            }
+            catch
+            {
+                try { ExecuteNonQuery(conn, "ROLLBACK;"); } catch (Exception rbEx) { _logger.Debug("SQLite", $"Clear-all rollback failed: {rbEx.Message}"); }
+                throw;
+            }
+        }
+    }
+
     private static void ExecuteDeleteBySession(SqliteConnection conn, string sql, long sessionId)
     {
         IntPtr stmt = Prepare(conn, sql);

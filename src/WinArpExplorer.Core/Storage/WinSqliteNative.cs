@@ -114,6 +114,9 @@ internal static class WinSqliteNative
     public static extern long sqlite3_last_insert_rowid(IntPtr db);
 
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    public static extern int sqlite3_changes(IntPtr db);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
     public static extern IntPtr sqlite3_errmsg(IntPtr db);
 
     public static string GetErrorMessage(IntPtr db)

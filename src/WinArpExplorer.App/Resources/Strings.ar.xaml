@@ -174,4 +174,15 @@
     <sys:String x:Key="BtnRandomLaaMac">MAC عشوائي (LAA)</sys:String>
     <sys:String x:Key="BtnRestoreOriginalMac">استعادة MAC الأصلي</sys:String>
     <sys:String x:Key="CtxCloneMac">تغيير MAC الواي فاي لهذا العنوان</sys:String>
+
+    <sys:String x:Key="BtnSelectRecord">تحديد السجل</sys:String>
+    <sys:String x:Key="BtnDeselectRecord">إلغاء تحديد السجل</sys:String>
+    <sys:String x:Key="BtnSelectAll">تحديد الكل</sys:String>
+    <sys:String x:Key="BtnClearSelection">إلغاء التحديد</sys:String>
+    <sys:String x:Key="BtnDeleteAll">حذف الكل</sys:String>
+    <sys:String x:Key="LblSelectedCountPrefix">محدد:</sys:String>
+    <sys:String x:Key="CtxToggleSelectRecord">تحديد / إلغاء تحديد السجل</sys:String>
+    <sys:String x:Key="CtxSelectAllRecords">تحديد جميع السجلات</sys:String>
+    <sys:String x:Key="CtxClearRecordSelection">إلغاء تحديد السجلات</sys:String>
+    <sys:String x:Key="CtxDeleteAllRecords">حذف جميع السجلات</sys:String>
 </ResourceDictionary>

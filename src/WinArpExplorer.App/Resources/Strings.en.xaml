@@ -174,4 +174,15 @@
     <sys:String x:Key="BtnRandomLaaMac">Random LAA</sys:String>
     <sys:String x:Key="BtnRestoreOriginalMac">Restore Original</sys:String>
     <sys:String x:Key="CtxCloneMac">Set Wi-Fi MAC to this device</sys:String>
+
+    <sys:String x:Key="BtnSelectRecord">Select Record</sys:String>
+    <sys:String x:Key="BtnDeselectRecord">Deselect Record</sys:String>
+    <sys:String x:Key="BtnSelectAll">Select All</sys:String>
+    <sys:String x:Key="BtnClearSelection">Clear Selection</sys:String>
+    <sys:String x:Key="BtnDeleteAll">Delete All</sys:String>
+    <sys:String x:Key="LblSelectedCountPrefix">Selected:</sys:String>
+    <sys:String x:Key="CtxToggleSelectRecord">Toggle Select Record</sys:String>
+    <sys:String x:Key="CtxSelectAllRecords">Select All Records</sys:String>
+    <sys:String x:Key="CtxClearRecordSelection">Clear Selection</sys:String>
+    <sys:String x:Key="CtxDeleteAllRecords">Delete All Records</sys:String>
 </ResourceDictionary>

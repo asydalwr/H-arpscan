@@ -155,7 +155,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public ObservableCollection<DeviceItemViewModel> Devices { get; } = new();
     public ICollectionView DevicesView { get; }
     public ObservableCollection<VendorFilterOption> VendorFilters { get; } = new();
-    public ObservableCollection<ScanSessionSummary> ScanHistory { get; } = new();
+    public ObservableCollection<HistorySessionItemViewModel> ScanHistory { get; } = new();
     public ObservableCollection<DeviceItemViewModel> HistoryDevices { get; } = new();
     public ObservableCollection<DeviceItemViewModel> DisappearedDevices { get; } = new();
     public ObservableCollection<ScanProfile> SavedProfiles { get; } = new();
@@ -216,7 +216,12 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [ObservableProperty] private DeviceItemViewModel? _selectedDevice;
 
     // History & Diff
-    [ObservableProperty] private ScanSessionSummary? _selectedHistorySession;
+    [ObservableProperty] private HistorySessionItemViewModel? _selectedHistorySession;
+    [ObservableProperty] private int _selectedHistoryCount;
+    [ObservableProperty] private bool _hasSelectedHistory;
+    [ObservableProperty] private bool _hasHistorySessions;
+    [ObservableProperty] private bool _hasSelectedHistoryRow;
+    [ObservableProperty] private bool _canDeleteSelectedHistory;
     [ObservableProperty] private string _comparisonSummaryText = string.Empty;
 
     // OUI
@@ -332,8 +337,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         EnableReverseDns = value.EnableReverseDns;
     }
 
-    partial void OnSelectedHistorySessionChanged(ScanSessionSummary? value)
+    partial void OnSelectedHistorySessionChanged(HistorySessionItemViewModel? value)
     {
+        UpdateHistorySelectionState();
         HistoryDevices.Clear();
         if (value is null) return;
         long sessionId = value.Id;
@@ -1256,15 +1262,102 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
     }
 
+    private bool _suppressHistorySelectionNotify;
+
+    private void OnHistoryItemPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (!_suppressHistorySelectionNotify && e.PropertyName == nameof(HistorySessionItemViewModel.IsSelected))
+        {
+            UpdateHistorySelectionState();
+        }
+    }
+
+    private void DetachScanHistoryHandlers()
+    {
+        foreach (HistorySessionItemViewModel item in ScanHistory)
+            item.PropertyChanged -= OnHistoryItemPropertyChanged;
+    }
+
+    private void UpdateHistorySelectionState()
+    {
+        int count = ScanHistory.Count(h => h.IsSelected);
+        SelectedHistoryCount = count;
+        HasSelectedHistory = count > 0;
+        HasHistorySessions = ScanHistory.Count > 0;
+        HasSelectedHistoryRow = SelectedHistorySession is not null;
+        CanDeleteSelectedHistory = count > 0 || SelectedHistorySession is not null;
+    }
+
+    [RelayCommand]
+    private void ToggleHistoryItemSelection(HistorySessionItemViewModel? item)
+    {
+        HistorySessionItemViewModel? target = item ?? SelectedHistorySession;
+        if (target is null) return;
+        target.IsSelected = !target.IsSelected;
+    }
+
+    [RelayCommand]
+    private void SelectAllHistory()
+    {
+        if (ScanHistory.Count == 0) return;
+        _suppressHistorySelectionNotify = true;
+        try
+        {
+            foreach (HistorySessionItemViewModel item in ScanHistory)
+                item.IsSelected = true;
+        }
+        finally
+        {
+            _suppressHistorySelectionNotify = false;
+        }
+        UpdateHistorySelectionState();
+    }
+
+    [RelayCommand]
+    private void ClearHistorySelection()
+    {
+        _suppressHistorySelectionNotify = true;
+        try
+        {
+            foreach (HistorySessionItemViewModel item in ScanHistory)
+                item.IsSelected = false;
+        }
+        finally
+        {
+            _suppressHistorySelectionNotify = false;
+        }
+        UpdateHistorySelectionState();
+    }
+
     [RelayCommand]
     private async Task RefreshHistoryAsync()
     {
         try
         {
             List<ScanSessionSummary> sessions = await Task.Run(() => _historyRepo.GetRecentSessions(50));
+            var prevCheckedIds = ScanHistory.Where(h => h.IsSelected).Select(h => h.Id).ToHashSet();
+            long? prevActiveId = SelectedHistorySession?.Id;
+
+            DetachScanHistoryHandlers();
             ScanHistory.Clear();
             foreach (ScanSessionSummary s in sessions)
-                ScanHistory.Add(s);
+            {
+                var vm = new HistorySessionItemViewModel(s)
+                {
+                    IsSelected = prevCheckedIds.Contains(s.Id)
+                };
+                vm.PropertyChanged += OnHistoryItemPropertyChanged;
+                ScanHistory.Add(vm);
+            }
+
+            if (prevActiveId.HasValue)
+            {
+                HistorySessionItemViewModel? restored = ScanHistory.FirstOrDefault(h => h.Id == prevActiveId.Value);
+                if (restored is null)
+                    HistoryDevices.Clear();
+                SelectedHistorySession = restored;
+            }
+            UpdateHistorySelectionState();
         }
         catch (Exception ex)
         {
@@ -1274,10 +1367,49 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     }
 
     [RelayCommand]
-    private async Task DeleteHistorySessionAsync(ScanSessionSummary? session)
+    private async Task DeleteHistorySessionAsync(HistorySessionItemViewModel? session)
     {
-        ScanSessionSummary? target = session ?? SelectedHistorySession;
-        if (target is null) return;
+        List<long> checkedIds = ScanHistory.Where(h => h.IsSelected).Select(h => h.Id).ToList();
+
+        if (checkedIds.Count > 1)
+        {
+            string multiPrompt = IsArabic
+                ? $"هل تريد حذف {checkedIds.Count} جلسات فحص محددة من السجل نهائياً؟"
+                : $"Permanently delete {checkedIds.Count} selected scan sessions from history?";
+            if (!_ui.ConfirmAction("H-arpscan", multiPrompt))
+                return;
+
+            try
+            {
+                int deleted = await Task.Run(() => _historyRepo.DeleteSessions(checkedIds));
+                var deletedSet = checkedIds.ToHashSet();
+                if (_lastResult is not null && deletedSet.Contains(_lastResult.Summary.Id))
+                    _lastResult = null;
+                if (SelectedHistorySession is not null && deletedSet.Contains(SelectedHistorySession.Id))
+                {
+                    SelectedHistorySession = null;
+                    HistoryDevices.Clear();
+                }
+
+                await RefreshHistoryAsync();
+                ShowBanner("Info", IsArabic ? $"تم حذف {deleted} جلسات فحص من السجل." : $"Deleted {deleted} scan sessions from history.");
+            }
+            catch (Exception ex)
+            {
+                _logger.Warn("History", "Failed deleting selected scan sessions.", ex);
+                ShowBanner("Error", IsArabic ? $"فشل حذف الجلسات المحددة: {ex.Message}" : $"Failed deleting selected sessions: {ex.Message}");
+            }
+            return;
+        }
+
+        HistorySessionItemViewModel? target = checkedIds.Count == 1
+            ? ScanHistory.FirstOrDefault(h => h.Id == checkedIds[0])
+            : (session ?? SelectedHistorySession);
+        if (target is null)
+        {
+            ShowBanner("Info", IsArabic ? "حدّد سجلاً واحداً أو أكثر للحذف." : "Select one or more records to delete.");
+            return;
+        }
 
         string prompt = IsArabic
             ? $"هل تريد حذف جلسة الفحص #{target.Id} ({target.TargetRange}) من السجل نهائياً؟"
@@ -1292,7 +1424,10 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             if (_lastResult?.Summary.Id == id)
                 _lastResult = null;
             if (SelectedHistorySession?.Id == id)
+            {
+                SelectedHistorySession = null;
                 HistoryDevices.Clear();
+            }
             await RefreshHistoryAsync();
             ShowBanner("Info", IsArabic ? $"تم حذف الجلسة #{id}." : $"Deleted scan session #{id}.");
         }
@@ -1300,6 +1435,41 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         {
             _logger.Warn("History", $"Failed deleting session #{id}.", ex);
             ShowBanner("Error", IsArabic ? $"فشل حذف الجلسة: {ex.Message}" : $"Failed deleting session: {ex.Message}");
+        }
+    }
+
+    [RelayCommand]
+    private async Task DeleteAllHistoryAsync()
+    {
+        if (ScanHistory.Count == 0)
+        {
+            ShowBanner("Info", IsArabic ? "لا توجد سجلات لحذفها." : "There are no history records to delete.");
+            return;
+        }
+
+        string prompt = IsArabic
+            ? $"هل تريد حذف جميع السجلات ({ScanHistory.Count}) وبيانات الأجهزة المرتبطة بها نهائياً؟"
+            : $"Permanently delete all {ScanHistory.Count} scan history records and their saved devices?";
+        if (!_ui.ConfirmAction("H-arpscan", prompt))
+            return;
+
+        try
+        {
+            int deleted = await Task.Run(() => _historyRepo.DeleteAllSessions());
+            if (_lastResult is not null && _lastResult.Summary.Id > 0)
+                _lastResult = null;
+
+            DetachScanHistoryHandlers();
+            ScanHistory.Clear();
+            SelectedHistorySession = null;
+            HistoryDevices.Clear();
+            UpdateHistorySelectionState();
+            ShowBanner("Success", IsArabic ? $"تم حذف جميع السجلات ({deleted})." : $"Deleted all {deleted} history records.");
+        }
+        catch (Exception ex)
+        {
+            _logger.Warn("History", "Failed clearing all scan history.", ex);
+            ShowBanner("Error", IsArabic ? $"فشل حذف جميع السجلات: {ex.Message}" : $"Failed deleting all records: {ex.Message}");
         }
     }
 
@@ -1465,7 +1635,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         {
             return new ScanExecutionResult
             {
-                Summary = SelectedHistorySession,
+                Summary = SelectedHistorySession.Model,
                 Devices = HistoryDevices.Select(h => h.Model).ToList()
             };
         }
@@ -1613,6 +1783,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         if (_disposed) return;
         _disposed = true;
         _logger.EntryLogged -= OnLogEntry;
+        DetachScanHistoryHandlers();
         NetworkChange.NetworkAddressChanged -= OnNetworkEnvironmentChanged;
         NetworkChange.NetworkAvailabilityChanged -= OnNetworkAvailabilityChanged;
         try { _networkDebounceCts?.Cancel(); } catch (ObjectDisposedException) { }

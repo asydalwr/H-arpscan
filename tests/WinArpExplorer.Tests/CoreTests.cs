@@ -1102,4 +1102,60 @@ public sealed class CoreTests
             Directory.Delete(tempDir, recursive: true);
         }
     }
+
+    [Fact]
+    public void SqliteHistory_DeleteSessionsAndDeleteAllSessions_WorkTransactionally()
+    {
+        string tempDir = Path.Combine(Path.GetTempPath(), $"harpscan-del-{Guid.NewGuid()}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var repo = new SqliteHistoryRepository(Path.Combine(tempDir, "history.db"));
+
+            static ScanExecutionResult MakeScan(string range, string ip, string mac) => new()
+            {
+                Summary = new ScanSessionSummary
+                {
+                    TargetRange = range,
+                    Status = ScanRunStatus.Completed,
+                    StartedAtUtc = DateTimeOffset.UtcNow,
+                    CompletedAtUtc = DateTimeOffset.UtcNow,
+                    DevicesFound = 1
+                },
+                Devices = new[]
+                {
+                    new DiscoveredDevice { IpAddress = ip, IpNumeric = 1, MacAddress = mac }
+                }
+            };
+
+            long id1 = repo.SaveScanResult(MakeScan("192.168.1.0/24", "192.168.1.10", "00:11:22:33:44:01"));
+            long id2 = repo.SaveScanResult(MakeScan("192.168.1.0/24", "192.168.1.11", "00:11:22:33:44:02"));
+            long id3 = repo.SaveScanResult(MakeScan("10.0.0.0/24", "10.0.0.10", "00:11:22:33:44:03"));
+            Assert.Equal(3, repo.GetRecentSessions(10).Count);
+
+            // Empty batch returns 0 and deletes nothing
+            Assert.Equal(0, repo.DeleteSessions(Array.Empty<long>()));
+            Assert.Equal(3, repo.GetRecentSessions(10).Count);
+
+            // Duplicate IDs + non-existent ID count only actual deleted rows
+            int batchDeleted = repo.DeleteSessions(new[] { id1, id1, id3, 999999 });
+            Assert.Equal(2, batchDeleted);
+            Assert.Equal(0, repo.GetSessionDevices(id1).Count);
+            Assert.Equal(0, repo.GetSessionDevices(id3).Count);
+            Assert.Equal(1, repo.GetSessionDevices(id2).Count);
+            List<ScanSessionSummary> remaining = repo.GetRecentSessions(10);
+            Assert.Equal(1, remaining.Count);
+            Assert.Equal(id2, remaining[0].Id);
+
+            // DeleteAllSessions clears remaining sessions and devices
+            Assert.Equal(1, repo.DeleteAllSessions());
+            Assert.Equal(0, repo.GetRecentSessions(10).Count);
+            Assert.Equal(0, repo.GetSessionDevices(id2).Count);
+            Assert.Equal(0, repo.DeleteAllSessions());
+        }
+        finally
+        {
+            Directory.Delete(tempDir, recursive: true);
+        }
+    }
 }

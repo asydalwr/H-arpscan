@@ -993,15 +993,67 @@
                     </Grid.RowDefinitions>
 
                     <DockPanel Grid.Row="0" Margin="0,0,0,12">
-                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                            <Button Content="{DynamicResource BtnRefresh}" Command="{Binding RefreshHistoryCommand}" Style="{StaticResource ModernBtn}" Margin="0,0,8,0"/>
-                            <Button Content="{DynamicResource BtnDeleteSelected}" Command="{Binding DeleteHistorySessionCommand}" Style="{StaticResource DangerBtn}"/>
-                        </StackPanel>
+                        <WrapPanel DockPanel.Dock="Right" VerticalAlignment="Center" Margin="6,0,0,0">
+                            <Border Background="{DynamicResource InfoBadgeBgBrush}" CornerRadius="10" Padding="9,4" Margin="2,2,6,2"
+                                    VerticalAlignment="Center"
+                                    Visibility="{Binding HasSelectedHistory, Converter={StaticResource BoolToVis}}">
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <TextBlock Text="{DynamicResource LblSelectedCountPrefix}" FontSize="11" FontWeight="SemiBold"
+                                               Foreground="{DynamicResource AccentBrush}" Margin="0,0,4,0"/>
+                                    <TextBlock Text="{Binding SelectedHistoryCount}" FontSize="11" FontWeight="Bold"
+                                               Style="{StaticResource MonoText}" Foreground="{DynamicResource AccentBrush}"/>
+                                </StackPanel>
+                            </Border>
+                            <Button Command="{Binding ToggleHistoryItemSelectionCommand}"
+                                    IsEnabled="{Binding HasSelectedHistoryRow}"
+                                    Margin="2">
+                                <Button.Style>
+                                    <Style TargetType="Button" BasedOn="{StaticResource ModernBtn}">
+                                        <Setter Property="Content" Value="{DynamicResource BtnSelectRecord}"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding SelectedHistorySession.IsSelected}" Value="True">
+                                                <Setter Property="Content" Value="{DynamicResource BtnDeselectRecord}"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Button.Style>
+                            </Button>
+                            <Button Content="{DynamicResource BtnSelectAll}" Command="{Binding SelectAllHistoryCommand}"
+                                    IsEnabled="{Binding HasHistorySessions}" Style="{StaticResource ModernBtn}" Margin="2"/>
+                            <Button Content="{DynamicResource BtnClearSelection}" Command="{Binding ClearHistorySelectionCommand}"
+                                    Visibility="{Binding HasSelectedHistory, Converter={StaticResource BoolToVis}}"
+                                    Style="{StaticResource ModernBtn}" Margin="2"/>
+                            <Button Content="{DynamicResource BtnRefresh}" Command="{Binding RefreshHistoryCommand}"
+                                    Style="{StaticResource ModernBtn}" Margin="2"/>
+                            <Button Content="{DynamicResource BtnDeleteSelected}" Command="{Binding DeleteHistorySessionCommand}"
+                                    IsEnabled="{Binding CanDeleteSelectedHistory}" Style="{StaticResource DangerBtn}" Margin="2"/>
+                            <Button Content="{DynamicResource BtnDeleteAll}" Command="{Binding DeleteAllHistoryCommand}"
+                                    IsEnabled="{Binding HasHistorySessions}" Style="{StaticResource DangerBtn}" Margin="2,2,0,2"/>
+                        </WrapPanel>
                         <TextBlock Text="{DynamicResource NavHistory}" Style="{StaticResource PageTitle}" VerticalAlignment="Center"/>
                     </DockPanel>
 
-                    <DataGrid Grid.Row="1" ItemsSource="{Binding ScanHistory}" SelectedItem="{Binding SelectedHistorySession}" Style="{StaticResource ModernGrid}">
+                    <DataGrid Grid.Row="1" ItemsSource="{Binding ScanHistory}" SelectedItem="{Binding SelectedHistorySession}"
+                              SelectionMode="Extended" Style="{StaticResource ModernGrid}">
+                        <DataGrid.ContextMenu>
+                            <ContextMenu>
+                                <MenuItem Header="{DynamicResource CtxToggleSelectRecord}" Command="{Binding ToggleHistoryItemSelectionCommand}"/>
+                                <MenuItem Header="{DynamicResource CtxSelectAllRecords}" Command="{Binding SelectAllHistoryCommand}"/>
+                                <MenuItem Header="{DynamicResource CtxClearRecordSelection}" Command="{Binding ClearHistorySelectionCommand}"/>
+                                <Separator/>
+                                <MenuItem Header="{DynamicResource BtnDeleteSelected}" Command="{Binding DeleteHistorySessionCommand}"/>
+                                <MenuItem Header="{DynamicResource CtxDeleteAllRecords}" Command="{Binding DeleteAllHistoryCommand}"/>
+                            </ContextMenu>
+                        </DataGrid.ContextMenu>
                         <DataGrid.Columns>
+                            <DataGridTemplateColumn Width="40" CanUserResize="False" CanUserReorder="False">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                  HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
                             <DataGridTextColumn Header="#" Binding="{Binding Id}" Width="55">
                                 <DataGridTextColumn.ElementStyle><Style TargetType="TextBlock" BasedOn="{StaticResource MonoText}"/></DataGridTextColumn.ElementStyle>
                             </DataGridTextColumn>
@@ -1229,7 +1281,7 @@
                                         <Image Source="Assets/h-arpscan.ico" Width="46" Height="46" RenderOptions.BitmapScalingMode="HighQuality"/>
                                     </Border>
                                     <StackPanel VerticalAlignment="Center">
-                                        <TextBlock Text="H-arpscan v2.2.0" FontSize="24" FontWeight="Bold" Foreground="{DynamicResource AccentBrush}"/>
+                                        <TextBlock Text="H-arpscan v2.2.1" FontSize="24" FontWeight="Bold" Foreground="{DynamicResource AccentBrush}"/>
                                         <TextBlock Text="{DynamicResource AppSubtitle}" FontSize="13.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,4,0,0"/>
                                     </StackPanel>
                                 </StackPanel>
