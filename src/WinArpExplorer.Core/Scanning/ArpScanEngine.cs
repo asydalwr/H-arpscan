@@ -11,6 +11,8 @@ namespace WinArpExplorer.Core.Scanning;
 
 public sealed class ArpScanEngine
 {
+    public const int MaxTrackedConflictMacs = 64;
+
     private readonly IPacketCaptureProvider _captureProvider;
     private readonly OuiLookupService _ouiLookup;
     private readonly IHostnameResolver _hostnameResolver;
@@ -318,15 +320,24 @@ public sealed class ArpScanEngine
                                     if (!string.Equals(existing.MacAddress, senderMac, StringComparison.OrdinalIgnoreCase) &&
                                         !existing.ConflictMacs.Contains(senderMac, StringComparer.OrdinalIgnoreCase))
                                     {
-                                        existing.ConflictMacs.Add(senderMac);
                                         existing.Status = DeviceStatus.Conflict;
-                                        string conflictNote = $"IP Conflict detected! Multiple MACs responded: {existing.ConflictMacsDisplay}";
-                                        existing.Notes = string.IsNullOrWhiteSpace(existing.Notes)
-                                            ? conflictNote
-                                            : existing.Notes.Contains("IP Conflict", StringComparison.OrdinalIgnoreCase)
+                                        if (existing.ConflictMacs.Count < MaxTrackedConflictMacs)
+                                        {
+                                            existing.ConflictMacs.Add(senderMac);
+                                            string conflictNote = $"IP Conflict detected! Multiple MACs responded: {existing.ConflictMacsDisplay}";
+                                            existing.Notes = string.IsNullOrWhiteSpace(existing.Notes)
                                                 ? conflictNote
-                                                : $"{existing.Notes}; {conflictNote}";
-                                        _logger.Warn("Scanner", $"IP conflict for {existing.IpAddress}: {existing.ConflictMacsDisplay}");
+                                                : existing.Notes.Contains("IP Conflict", StringComparison.OrdinalIgnoreCase)
+                                                    ? conflictNote
+                                                    : $"{existing.Notes}; {conflictNote}";
+                                            _logger.Warn("Scanner", $"IP conflict for {existing.IpAddress}: {existing.ConflictMacsDisplay}");
+                                        }
+                                        else if (!existing.Notes.Contains("truncated at", StringComparison.OrdinalIgnoreCase))
+                                        {
+                                            string suffix = $"; (additional MACs truncated at {MaxTrackedConflictMacs})";
+                                            existing.Notes = $"{existing.Notes}{suffix}";
+                                            _logger.Warn("Scanner", $"IP conflict MAC list for {existing.IpAddress} reached cap ({MaxTrackedConflictMacs}); truncating further MACs.");
+                                        }
                                     }
 
                                     updated = existing;

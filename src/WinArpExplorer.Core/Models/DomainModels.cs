@@ -268,6 +268,7 @@ public sealed class AppSettings
     public bool EnableReverseDnsByDefault { get; set; } = true;
     public int LargeRangeWarningThreshold { get; set; } = 1024;
     public int MaxAllowedHosts { get; set; } = 65536;
+    public int MaxHistorySessions { get; set; } = 50;
     public string? LastSelectedAdapterId { get; set; }
     public DateTimeOffset? LastOuiUpdateUtc { get; set; }
     public string? CustomOuiFilePath { get; set; }

@@ -1023,6 +1023,17 @@
                             <Button Content="{DynamicResource BtnClearSelection}" Command="{Binding ClearHistorySelectionCommand}"
                                     Visibility="{Binding HasSelectedHistory, Converter={StaticResource BoolToVis}}"
                                     Style="{StaticResource ModernBtn}" Margin="2"/>
+                            <Border Background="{DynamicResource BgSecondaryBrush}" BorderBrush="{DynamicResource BorderBrushTheme}"
+                                    BorderThickness="1" CornerRadius="10" Padding="9,4" Margin="2,2,6,2" VerticalAlignment="Center">
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <TextBlock Text="{DynamicResource LblDbSizePrefix}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,4,0"/>
+                                    <TextBlock Text="{Binding DatabaseSizeDisplay}" FontSize="11" FontWeight="SemiBold"
+                                               Style="{StaticResource MonoText}" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                </StackPanel>
+                            </Border>
+                            <Button Content="{DynamicResource BtnCompactDb}" Command="{Binding CompactDatabaseCommand}"
+                                    IsEnabled="{Binding CanCompactDb}"
+                                    Style="{StaticResource ModernBtn}" Margin="2"/>
                             <Button Content="{DynamicResource BtnRefresh}" Command="{Binding RefreshHistoryCommand}"
                                     Style="{StaticResource ModernBtn}" Margin="2"/>
                             <Button Content="{DynamicResource BtnDeleteSelected}" Command="{Binding DeleteHistorySessionCommand}"
@@ -1243,16 +1254,24 @@
                                 <Button Content="{DynamicResource BtnBackupSettings}" Command="{Binding BackupSettingsCommand}" Style="{StaticResource ModernBtn}" Margin="0,0,6,0"/>
                                 <Button Content="{DynamicResource BtnRestoreSettings}" Command="{Binding RestoreSettingsCommand}" Style="{StaticResource ModernBtn}"/>
                             </StackPanel>
-                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                <Button Content="AR / EN" Command="{Binding ToggleLanguageCommand}" Style="{StaticResource ModernBtn}" Margin="0,0,6,0"/>
-                                <Button Content="Dark / Light" Command="{Binding ToggleThemeCommand}" Style="{StaticResource ModernBtn}"/>
+                            <WrapPanel VerticalAlignment="Center">
+                                <Button Content="AR / EN" Command="{Binding ToggleLanguageCommand}" Style="{StaticResource ModernBtn}" Margin="0,2,6,2"/>
+                                <Button Content="Dark / Light" Command="{Binding ToggleThemeCommand}" Style="{StaticResource ModernBtn}" Margin="0,2,6,2"/>
                                 <CheckBox Content="{DynamicResource LblAutoRebindSetting}"
                                           IsChecked="{Binding AutoRefreshOnNetworkChange}"
                                           Foreground="{DynamicResource TextPrimaryBrush}"
                                           FontSize="11.5"
                                           VerticalAlignment="Center"
-                                          Margin="14,0,0,0"/>
-                            </StackPanel>
+                                          Margin="8,2,10,2"/>
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="4,2,0,2">
+                                    <TextBlock Text="{DynamicResource LblHistoryRetention}" FontSize="11.5"
+                                               Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,5,0"/>
+                                    <TextBox Text="{Binding MaxHistorySessions, UpdateSourceTrigger=LostFocus}" Width="50"
+                                             Style="{StaticResource ModernInput}" Padding="6,4" FontSize="11.5" FlowDirection="LeftToRight"/>
+                                    <TextBlock Text="{DynamicResource LblRetentionHint}" FontSize="11"
+                                               Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="5,0,0,0"/>
+                                </StackPanel>
+                            </WrapPanel>
                         </DockPanel>
                     </Border>
 
@@ -1281,7 +1300,7 @@
                                         <Image Source="Assets/h-arpscan.ico" Width="46" Height="46" RenderOptions.BitmapScalingMode="HighQuality"/>
                                     </Border>
                                     <StackPanel VerticalAlignment="Center">
-                                        <TextBlock Text="H-arpscan v2.2.1" FontSize="24" FontWeight="Bold" Foreground="{DynamicResource AccentBrush}"/>
+                                        <TextBlock Text="H-arpscan v2.2.2" FontSize="24" FontWeight="Bold" Foreground="{DynamicResource AccentBrush}"/>
                                         <TextBlock Text="{DynamicResource AppSubtitle}" FontSize="13.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,4,0,0"/>
                                     </StackPanel>
                                 </StackPanel>

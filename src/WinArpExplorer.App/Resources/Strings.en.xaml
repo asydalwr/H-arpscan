@@ -185,4 +185,9 @@
     <sys:String x:Key="CtxSelectAllRecords">Select All Records</sys:String>
     <sys:String x:Key="CtxClearRecordSelection">Clear Selection</sys:String>
     <sys:String x:Key="CtxDeleteAllRecords">Delete All Records</sys:String>
+
+    <sys:String x:Key="BtnCompactDb">Compact DB</sys:String>
+    <sys:String x:Key="LblHistoryRetention">Max history sessions:</sys:String>
+    <sys:String x:Key="LblDbSizePrefix">DB size:</sys:String>
+    <sys:String x:Key="LblRetentionHint">(0 = unlimited)</sys:String>
 </ResourceDictionary>
