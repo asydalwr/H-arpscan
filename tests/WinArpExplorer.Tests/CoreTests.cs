@@ -925,4 +925,237 @@ public sealed class CoreTests
         Assert.Equal(1, result.Devices.Count);
         Assert.Equal("192.168.10.77", result.Devices[0].IpAddress);
     }
+
+    [Fact]
+    public void MacChangerService_ValidatesNormalizesAndGeneratesLaaMacs()
+    {
+        Assert.True(MacChangerService.TryNormalizeTargetMac("AA:BB:CC:DD:EE:FF", out byte[] bytes, out string hex12, out string formatted, out _));
+        Assert.Equal("AABBCCDDEEFF", hex12);
+        Assert.Equal("AA:BB:CC:DD:EE:FF", formatted);
+        Assert.True(MacChangerService.IsLocallyAdministeredUnicast(bytes));
+
+        Assert.True(MacChangerService.TryNormalizeTargetMac("00-11-22-33-44-55", out byte[] b2, out string h2, out _, out _));
+        Assert.Equal("001122334455", h2);
+        Assert.False(MacChangerService.IsLocallyAdministeredUnicast(b2));
+        byte[] laa = MacChangerService.ToLocallyAdministeredUnicast(b2);
+        Assert.True(MacChangerService.IsLocallyAdministeredUnicast(laa));
+        Assert.Equal(0x02, laa[0]);
+
+        Assert.True(MacChangerService.TryNormalizeTargetMac("001a.2b3c.4d5e", out _, out string h3, out _, out _));
+        Assert.Equal("001A2B3C4D5E", h3);
+        Assert.True(MacChangerService.TryNormalizeTargetMac("aabbccddeeff", out _, out string h4, out _, out _));
+        Assert.Equal("AABBCCDDEEFF", h4);
+
+        // Reject zero, broadcast, multicast, and malformed inputs
+        Assert.False(MacChangerService.TryNormalizeTargetMac("00:00:00:00:00:00", out _, out _, out _, out _));
+        Assert.False(MacChangerService.TryNormalizeTargetMac("FF:FF:FF:FF:FF:FF", out _, out _, out _, out _));
+        Assert.False(MacChangerService.TryNormalizeTargetMac("01:00:5E:00:00:01", out _, out _, out _, out _));
+        Assert.False(MacChangerService.TryNormalizeTargetMac("00:11-22:33:44:55", out _, out _, out _, out _));
+        Assert.False(MacChangerService.TryNormalizeTargetMac("invalid-mac", out _, out _, out _, out _));
+        Assert.False(MacChangerService.TryNormalizeTargetMac(null, out _, out _, out _, out _));
+
+        for (int i = 0; i < 20; i++)
+        {
+            string randomMac = MacChangerService.GenerateRandomLocallyAdministeredMac();
+            Assert.True(MacChangerService.TryNormalizeTargetMac(randomMac, out byte[] rb, out _, out _, out _));
+            Assert.True(MacChangerService.IsLocallyAdministeredUnicast(rb));
+        }
+    }
+
+    [Fact]
+    public void MacChangerService_StartupArgsAndAdapterSelection_EnforceStrictValidation()
+    {
+        string guid = Guid.NewGuid().ToString("B");
+        Assert.True(MacChangerService.TryBuildSafeApplyMacArgs(guid, "00:1A:2B:3C:4D:5E", out string applyArgs));
+        Assert.True(MacChangerService.TryParseStartupMacAction(applyArgs.Split(' '), out string parsedGuid, out string parsedHex, out bool isRestore));
+        Assert.Equal(guid.ToUpperInvariant(), parsedGuid);
+        Assert.Equal("001A2B3C4D5E", parsedHex);
+        Assert.False(isRestore);
+
+        Assert.True(MacChangerService.TryBuildSafeRestoreMacArgs(guid, out string restoreArgs));
+        Assert.True(MacChangerService.TryParseStartupMacAction(restoreArgs.Split(' '), out string rGuid, out _, out bool rRestore));
+        Assert.Equal(guid.ToUpperInvariant(), rGuid);
+        Assert.True(rRestore);
+
+        // Reject injection payloads, invalid GUIDs, malformed lengths, and multicast MACs
+        Assert.False(MacChangerService.TryBuildSafeApplyMacArgs("not-a-guid; calc.exe", "00:11:22:33:44:55", out _));
+        Assert.False(MacChangerService.TryBuildSafeApplyMacArgs(guid, "01:00:5E:01:02:03", out _));
+        Assert.False(MacChangerService.TryBuildSafeRestoreMacArgs("bad-guid", out _));
+        Assert.False(MacChangerService.TryParseStartupMacAction(new[] { "--apply-mac", guid, "001122334455;calc" }, out _, out _, out _));
+        Assert.False(MacChangerService.TryParseStartupMacAction(new[] { "--apply-mac", guid, "00:11:22:33:" }, out _, out _, out _));
+        Assert.False(MacChangerService.TryParseStartupMacAction(new[] { "--apply-mac", "invalid", "001122334455" }, out _, out _, out _));
+        Assert.False(MacChangerService.TryParseStartupMacAction(new[] { "--apply-mac", guid, "01005E010203" }, out _, out _, out _));
+        Assert.False(MacChangerService.TryParseStartupMacAction(new[] { "--restore-mac", guid, "extra" }, out _, out _, out _));
+
+        // Adapter selection prefers active Wi-Fi
+        var eth = new NetworkAdapterInfo
+        {
+            Id = Guid.NewGuid().ToString("B"),
+            Name = "Ethernet",
+            IPv4Address = IPAddress.Parse("192.168.10.2"),
+            SubnetMask = IPAddress.Parse("255.255.255.0"),
+            GatewayAddress = IPAddress.Parse("192.168.10.1"),
+            MacAddress = "00:11:22:33:44:02",
+            ConnectionType = AdapterConnectionType.Ethernet,
+            OperationalStatus = OperationalStatus.Up,
+            IsSuitableForArpScan = true
+        };
+        var wifiDown = new NetworkAdapterInfo
+        {
+            Id = Guid.NewGuid().ToString("B"),
+            Name = "Wi-Fi Old",
+            IPv4Address = IPAddress.Parse("192.168.10.3"),
+            SubnetMask = IPAddress.Parse("255.255.255.0"),
+            MacAddress = "00:11:22:33:44:03",
+            ConnectionType = AdapterConnectionType.WiFi,
+            OperationalStatus = OperationalStatus.Down
+        };
+        var wifiUp = new NetworkAdapterInfo
+        {
+            Id = Guid.NewGuid().ToString("B"),
+            Name = "Wi-Fi",
+            IPv4Address = IPAddress.Parse("192.168.10.4"),
+            SubnetMask = IPAddress.Parse("255.255.255.0"),
+            GatewayAddress = IPAddress.Parse("192.168.10.1"),
+            MacAddress = "00:11:22:33:44:04",
+            ConnectionType = AdapterConnectionType.WiFi,
+            OperationalStatus = OperationalStatus.Up,
+            IsSuitableForArpScan = true
+        };
+
+        NetworkAdapterInfo? selected = MacChangerService.SelectTargetWiFiAdapter(new[] { eth, wifiDown, wifiUp });
+        Assert.NotNull(selected);
+        Assert.Equal(wifiUp.Id, selected!.Id);
+    }
+
+    [Fact]
+    public void NetworkAdapterService_BuildNetworkSignature_DetectsChangesWithoutFlapping()
+    {
+        Assert.Equal("NONE", NetworkAdapterService.BuildNetworkSignature(null));
+        Assert.False(NetworkAdapterService.HasNetworkBindingChanged(null, null));
+
+        static NetworkAdapterInfo Make(
+            string id,
+            string ip,
+            string mask,
+            string gw,
+            string mac,
+            OperationalStatus status) => new()
+            {
+                Id = id,
+                IPv4Address = IPAddress.Parse(ip),
+                SubnetMask = IPAddress.Parse(mask),
+                GatewayAddress = IPAddress.Parse(gw),
+                MacAddress = mac,
+                OperationalStatus = status
+            };
+
+        const string id = "{11111111-1111-1111-1111-111111111111}";
+        NetworkAdapterInfo a = Make(id, "192.168.10.5", "255.255.255.0", "192.168.10.1", "00:11:22:33:44:55", OperationalStatus.Up);
+        NetworkAdapterInfo b = Make(id, "192.168.10.5", "255.255.255.0", "192.168.10.1", "00:11:22:33:44:55", OperationalStatus.Up);
+        Assert.Equal(NetworkAdapterService.BuildNetworkSignature(a), NetworkAdapterService.BuildNetworkSignature(b));
+        Assert.False(NetworkAdapterService.HasNetworkBindingChanged(a, b));
+
+        // Changing IPv4, Mask, Gateway, MAC, or OperationalStatus
+        Assert.True(NetworkAdapterService.HasNetworkBindingChanged(a, Make(id, "10.0.0.5", "255.255.255.0", "192.168.10.1", "00:11:22:33:44:55", OperationalStatus.Up)));
+        Assert.True(NetworkAdapterService.HasNetworkBindingChanged(a, Make(id, "192.168.10.5", "255.255.0.0", "192.168.10.1", "00:11:22:33:44:55", OperationalStatus.Up)));
+        Assert.True(NetworkAdapterService.HasNetworkBindingChanged(a, Make(id, "192.168.10.5", "255.255.255.0", "192.168.10.254", "00:11:22:33:44:55", OperationalStatus.Up)));
+        Assert.True(NetworkAdapterService.HasNetworkBindingChanged(a, Make(id, "192.168.10.5", "255.255.255.0", "192.168.10.1", "02:AA:BB:CC:DD:EE", OperationalStatus.Up)));
+        Assert.True(NetworkAdapterService.HasNetworkBindingChanged(a, Make(id, "192.168.10.5", "255.255.255.0", "192.168.10.1", "00:11:22:33:44:55", OperationalStatus.Down)));
+    }
+
+    [Fact]
+    public async Task SettingsStore_PersistsAutoRefreshAndOriginalMacBackups()
+    {
+        string tempDir = Path.Combine(Path.GetTempPath(), $"harpscan-v22-set-{Guid.NewGuid()}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            string settingsPath = Path.Combine(tempDir, "settings.json");
+            string backupPath = Path.Combine(tempDir, "backup.json");
+            string adapterId = Guid.NewGuid().ToString("B").ToUpperInvariant();
+
+            var store = new SettingsStore(settingsPath);
+            var settings = new AppSettings
+            {
+                AutoRefreshOnNetworkChange = false,
+                OriginalMacBackups = new Dictionary<string, string>
+                {
+                    [adapterId] = "00:1A:2B:3C:4D:5E"
+                }
+            };
+
+            store.Save(settings);
+            AppSettings loaded = store.Load();
+            Assert.False(loaded.AutoRefreshOnNetworkChange);
+            Assert.True(loaded.OriginalMacBackups.TryGetValue(adapterId.ToLowerInvariant(), out string? mac));
+            Assert.Equal("00:1A:2B:3C:4D:5E", mac);
+
+            await store.ExportBackupAsync(settings, backupPath);
+            AppSettings imported = await store.ImportBackupAsync(backupPath);
+            Assert.False(imported.AutoRefreshOnNetworkChange);
+            Assert.True(imported.OriginalMacBackups.TryGetValue(adapterId.ToLowerInvariant(), out string? importedMac));
+            Assert.Equal("00:1A:2B:3C:4D:5E", importedMac);
+        }
+        finally
+        {
+            Directory.Delete(tempDir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void SqliteHistory_DeleteSessionsAndDeleteAllSessions_WorkTransactionally()
+    {
+        string tempDir = Path.Combine(Path.GetTempPath(), $"harpscan-del-{Guid.NewGuid()}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var repo = new SqliteHistoryRepository(Path.Combine(tempDir, "history.db"));
+
+            static ScanExecutionResult MakeScan(string range, string ip, string mac) => new()
+            {
+                Summary = new ScanSessionSummary
+                {
+                    TargetRange = range,
+                    Status = ScanRunStatus.Completed,
+                    StartedAtUtc = DateTimeOffset.UtcNow,
+                    CompletedAtUtc = DateTimeOffset.UtcNow,
+                    DevicesFound = 1
+                },
+                Devices = new[]
+                {
+                    new DiscoveredDevice { IpAddress = ip, IpNumeric = 1, MacAddress = mac }
+                }
+            };
+
+            long id1 = repo.SaveScanResult(MakeScan("192.168.1.0/24", "192.168.1.10", "00:11:22:33:44:01"));
+            long id2 = repo.SaveScanResult(MakeScan("192.168.1.0/24", "192.168.1.11", "00:11:22:33:44:02"));
+            long id3 = repo.SaveScanResult(MakeScan("10.0.0.0/24", "10.0.0.10", "00:11:22:33:44:03"));
+            Assert.Equal(3, repo.GetRecentSessions(10).Count);
+
+            // Empty batch returns 0 and deletes nothing
+            Assert.Equal(0, repo.DeleteSessions(Array.Empty<long>()));
+            Assert.Equal(3, repo.GetRecentSessions(10).Count);
+
+            // Duplicate IDs + non-existent ID count only actual deleted rows
+            int batchDeleted = repo.DeleteSessions(new[] { id1, id1, id3, 999999 });
+            Assert.Equal(2, batchDeleted);
+            Assert.Equal(0, repo.GetSessionDevices(id1).Count);
+            Assert.Equal(0, repo.GetSessionDevices(id3).Count);
+            Assert.Equal(1, repo.GetSessionDevices(id2).Count);
+            List<ScanSessionSummary> remaining = repo.GetRecentSessions(10);
+            Assert.Equal(1, remaining.Count);
+            Assert.Equal(id2, remaining[0].Id);
+
+            // DeleteAllSessions clears remaining sessions and devices
+            Assert.Equal(1, repo.DeleteAllSessions());
+            Assert.Equal(0, repo.GetRecentSessions(10).Count);
+            Assert.Equal(0, repo.GetSessionDevices(id2).Count);
+            Assert.Equal(0, repo.DeleteAllSessions());
+        }
+        finally
+        {
+            Directory.Delete(tempDir, recursive: true);
+        }
+    }
 }

@@ -32,7 +32,9 @@ jobs:
           dotnet-version: "10.0.x"
       - name: Restore solution
         run: dotnet restore WinArpExplorer.sln -p:Platform=x64
-      - name: Build full solution (Core, CLI, WPF App, Tests)
+      - name: Build full solution (Core, CLI, Tests)
         run: dotnet build WinArpExplorer.sln -c Release -p:Platform=x64 --no-restore
+      - name: Build WPF App (Release win-x64)
+        run: dotnet build src/WinArpExplorer.App/WinArpExplorer.App.csproj -c Release -r win-x64 -p:Platform=x64
       - name: Run unit & integration tests
         run: dotnet run --project tests/WinArpExplorer.Tests/WinArpExplorer.Tests.csproj -c Release -p:Platform=x64 --no-build

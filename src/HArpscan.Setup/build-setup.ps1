@@ -1,8 +1,12 @@
 param(
-    [string]$CertThumbprint = ""
+    [string]$CertThumbprint = "",
+    [string]$OutputName = "setup.exe"
 )
 
 $ErrorActionPreference = "Stop"
+if ($OutputName -notmatch '^[A-Za-z0-9._-]+\.exe$') {
+    throw "Invalid OutputName '$OutputName'. Expected a simple .exe filename."
+}
 $setupDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $srcDir = Split-Path -Parent $setupDir
 $root = Split-Path -Parent $srcDir
@@ -19,7 +23,7 @@ if (-not $signtool) {
 $iconPath = Join-Path $root "src\WinArpExplorer.App\Assets\h-arpscan.ico"
 $payloadZip = Join-Path $root "src\HArpscan.Setup\payload.zip"
 $installerDir = Join-Path $root "dist\installer"
-$setupExe = Join-Path $installerDir "setup.exe"
+$setupExe = Join-Path $installerDir $OutputName
 
 New-Item -ItemType Directory -Force -Path $installerDir | Out-Null
 

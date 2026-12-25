@@ -30,6 +30,7 @@
         <Geometry x:Key="IconCopy">M11,9 L19,9 A2,2 0 0,1 21,11 L21,19 A2,2 0 0,1 19,21 L11,21 A2,2 0 0,1 9,19 L9,11 A2,2 0 0,1 11,9 Z M5,15 L4,15 A2,2 0 0,1 2,13 L2,4 A2,2 0 0,1 4,2 L13,2 A2,2 0 0,1 15,4 L15,5</Geometry>
         <Geometry x:Key="IconDownload">M21,15 L21,19 A2,2 0 0,1 19,21 L5,21 A2,2 0 0,1 3,19 L3,15 M7,10 L12,15 L17,10 M12,15 L12,3</Geometry>
         <Geometry x:Key="IconRefresh">M21,12 A9,9 0 0,0 5.26,5.74 L3,8 M3,3 L3,8 L8,8 M3,12 A9,9 0 0,0 18.74,18.26 L21,16 M16,16 L21,16 L21,21</Geometry>
+        <Geometry x:Key="IconUndo">M3,7 L3,13 L9,13 M21,17 A9,9 0 0,0 12,8 A9,9 0 0,0 6,10.3 L3,13</Geometry>
         <Geometry x:Key="IconExternal">M15,3 L21,3 L21,9 M10,14 L21,3 M18,13 L18,19 A2,2 0 0,1 16,21 L5,21 A2,2 0 0,1 3,19 L3,8 A2,2 0 0,1 5,6 L11,6</Geometry>
 
         <!-- Monospace text style with tabular numerals for IP / MAC / RTT / CIDR / Timestamps -->
@@ -503,6 +504,14 @@
                     <!-- Page Header -->
                     <DockPanel Grid.Row="0" Margin="0,0,0,12">
                         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Border Background="{DynamicResource SuccessBgBrush}" CornerRadius="10" Padding="9,4" Margin="0,0,8,0"
+                                    Visibility="{Binding AutoRefreshOnNetworkChange, Converter={StaticResource BoolToVis}}">
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Ellipse Width="6" Height="6" Fill="{DynamicResource SuccessBrush}" Margin="0,0,5,0"/>
+                                    <TextBlock Text="{DynamicResource BadgeAutoRebindOn}" FontSize="11" FontWeight="SemiBold"
+                                               Foreground="{DynamicResource SuccessFgBrush}"/>
+                                </StackPanel>
+                            </Border>
                             <Button Content="{DynamicResource LblPresetQuick}" Command="{Binding ApplyQuickPresetCommand}" Style="{StaticResource ModernBtn}" Margin="0,0,6,0"/>
                             <Button Content="{DynamicResource LblPresetDetailed}" Command="{Binding ApplyDetailedPresetCommand}" Style="{StaticResource ModernBtn}" Margin="0,0,6,0"/>
                             <Button Command="{Binding RefreshAdaptersCommand}" Style="{StaticResource ModernBtn}">
@@ -750,51 +759,94 @@
                         </StackPanel>
                     </Border>
 
-                    <!-- Search & Filter Chip Bar -->
+                    <!-- Search, Vendor Filter & Group Chip Bar -->
                     <DockPanel Grid.Row="3" Margin="0,0,0,8">
-                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                            <RadioButton Content="{DynamicResource FilterAll}" GroupName="DevFilter" Style="{StaticResource FilterChip}"
-                                         IsChecked="{Binding SelectedDeviceFilter, Converter={StaticResource EnumBool}, ConverterParameter=All}"/>
-                            <RadioButton Content="{DynamicResource FilterConflicts}" GroupName="DevFilter" Style="{StaticResource FilterChipDanger}"
-                                         IsChecked="{Binding SelectedDeviceFilter, Converter={StaticResource EnumBool}, ConverterParameter=ConflictsOnly}"/>
-                            <RadioButton Content="{DynamicResource FilterNew}" GroupName="DevFilter" Style="{StaticResource FilterChip}"
-                                         IsChecked="{Binding SelectedDeviceFilter, Converter={StaticResource EnumBool}, ConverterParameter=NewOnly}"/>
-                            <Button Content="{DynamicResource BtnDetails}" Command="{Binding OpenDeviceDetailsCommand}" Style="{StaticResource ModernBtn}" Margin="8,0,0,0" Padding="11,5"/>
-                        </StackPanel>
-
                         <TextBlock DockPanel.Dock="Bottom" Text="{Binding ComparisonSummaryText}" Visibility="{Binding ComparisonSummaryText, Converter={StaticResource StrVis}}"
                                    Foreground="{DynamicResource AccentBrush}" FontSize="11.5" FontWeight="Medium" Margin="0,5,0,0"/>
 
-                        <Grid MaxWidth="440" HorizontalAlignment="Left">
-                            <TextBox x:Name="SearchBox" Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource ModernInput}" Width="400" Padding="30,5,10,5"/>
-                            <Path Data="{StaticResource IconSearch}" Stroke="{DynamicResource TextMutedBrush}" StrokeThickness="1.75"
-                                  Width="13" Height="13" Stretch="Uniform" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="10,0,0,0" IsHitTestVisible="False"/>
-                            <TextBlock Text="{DynamicResource LblSearchFilter}" Foreground="{DynamicResource TextMutedBrush}" FontSize="12"
-                                       IsHitTestVisible="False" VerticalAlignment="Center" Margin="30,0,10,0">
-                                <TextBlock.Style>
-                                    <Style TargetType="TextBlock">
-                                        <Setter Property="Visibility" Value="Collapsed"/>
-                                        <Style.Triggers>
-                                            <DataTrigger Binding="{Binding Text, ElementName=SearchBox}" Value="">
-                                                <Setter Property="Visibility" Value="Visible"/>
-                                            </DataTrigger>
-                                        </Style.Triggers>
-                                    </Style>
-                                </TextBlock.Style>
-                            </TextBlock>
-                        </Grid>
+                        <WrapPanel DockPanel.Dock="Right" VerticalAlignment="Center" Margin="6,0,0,0">
+                            <RadioButton Content="{DynamicResource FilterAll}" GroupName="DevFilter" Style="{StaticResource FilterChip}"
+                                         IsChecked="{Binding SelectedDeviceFilter, Converter={StaticResource EnumBool}, ConverterParameter=All}" Margin="2"/>
+                            <RadioButton Content="{DynamicResource FilterConflicts}" GroupName="DevFilter" Style="{StaticResource FilterChipDanger}"
+                                         IsChecked="{Binding SelectedDeviceFilter, Converter={StaticResource EnumBool}, ConverterParameter=ConflictsOnly}" Margin="2"/>
+                            <RadioButton Content="{DynamicResource FilterNew}" GroupName="DevFilter" Style="{StaticResource FilterChip}"
+                                         IsChecked="{Binding SelectedDeviceFilter, Converter={StaticResource EnumBool}, ConverterParameter=NewOnly}" Margin="2"/>
+                            <Button Content="{DynamicResource BtnClearFilters}" Command="{Binding ClearFiltersCommand}" Style="{StaticResource ModernBtn}" Margin="4,2,2,2" Padding="10,5"/>
+                            <Button Content="{DynamicResource BtnDetails}" Command="{Binding OpenDeviceDetailsCommand}" Style="{StaticResource ModernBtn}" Margin="4,2,0,2" Padding="11,5"/>
+                        </WrapPanel>
+
+                        <WrapPanel VerticalAlignment="Center">
+                            <Grid MaxWidth="320" Margin="0,2,8,2">
+                                <TextBox x:Name="SearchBox" Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource ModernInput}" Width="280" Padding="30,5,10,5"/>
+                                <Path Data="{StaticResource IconSearch}" Stroke="{DynamicResource TextMutedBrush}" StrokeThickness="1.75"
+                                      Width="13" Height="13" Stretch="Uniform" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="10,0,0,0" IsHitTestVisible="False"/>
+                                <TextBlock Text="{DynamicResource LblSearchFilter}" Foreground="{DynamicResource TextMutedBrush}" FontSize="11.5"
+                                           IsHitTestVisible="False" VerticalAlignment="Center" Margin="30,0,10,0">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding Text, ElementName=SearchBox}" Value="">
+                                                    <Setter Property="Visibility" Value="Visible"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                            </Grid>
+
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,2,8,2">
+                                <TextBlock Text="{DynamicResource LblVendorFilter}" FontSize="11.5" FontWeight="SemiBold"
+                                           Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                <ComboBox ItemsSource="{Binding VendorFilters}" SelectedItem="{Binding SelectedVendorFilter}"
+                                          DisplayMemberPath="Label" MinWidth="175" MaxWidth="250" Padding="8,5" MinHeight="31" FontSize="11.5"/>
+                            </StackPanel>
+
+                            <CheckBox Content="{DynamicResource BtnGroupByVendor}" IsChecked="{Binding GroupByVendor}"
+                                      Foreground="{DynamicResource AccentBrush}" FontSize="11.5" FontWeight="SemiBold"
+                                      VerticalAlignment="Center" Margin="0,2,4,2"/>
+                        </WrapPanel>
                     </DockPanel>
 
                     <!-- Discovered Devices Table -->
                     <DataGrid Grid.Row="4" ItemsSource="{Binding DevicesView}" SelectedItem="{Binding SelectedDevice}"
                               Style="{StaticResource ModernGrid}" RowStyle="{StaticResource DeviceRowStyle}"
                               SelectionMode="Extended" MouseDoubleClick="DevicesGrid_MouseDoubleClick">
+                        <DataGrid.GroupStyle>
+                            <GroupStyle>
+                                <GroupStyle.ContainerStyle>
+                                    <Style TargetType="GroupItem">
+                                        <Setter Property="Template">
+                                            <Setter.Value>
+                                                <ControlTemplate TargetType="GroupItem">
+                                                    <Expander IsExpanded="True" Background="{DynamicResource BgSecondaryBrush}"
+                                                              BorderBrush="{DynamicResource BorderBrushTheme}" BorderThickness="0,0,0,1">
+                                                        <Expander.Header>
+                                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="4,3">
+                                                                <TextBlock Text="{Binding Name}" FontWeight="Bold" FontSize="12"
+                                                                           Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                                                <Border Background="{DynamicResource InfoBgBrush}" CornerRadius="10" Padding="8,2">
+                                                                    <TextBlock Text="{Binding ItemCount}" FontSize="10.5" FontWeight="SemiBold"
+                                                                               Foreground="{DynamicResource InfoFgBrush}" FontFamily="Consolas, Cascadia Mono"/>
+                                                                </Border>
+                                                            </StackPanel>
+                                                        </Expander.Header>
+                                                        <ItemsPresenter/>
+                                                    </Expander>
+                                                </ControlTemplate>
+                                            </Setter.Value>
+                                        </Setter>
+                                    </Style>
+                                </GroupStyle.ContainerStyle>
+                            </GroupStyle>
+                        </DataGrid.GroupStyle>
                         <DataGrid.ContextMenu>
                             <ContextMenu>
                                 <MenuItem Header="{DynamicResource CtxCopyIp}" Command="{Binding CopyIpCommand}"/>
                                 <MenuItem Header="{DynamicResource CtxCopyMac}" Command="{Binding CopyMacCommand}"/>
                                 <MenuItem Header="{DynamicResource CtxCopyRow}" Command="{Binding CopyRowCommand}"/>
                                 <Separator/>
+                                <MenuItem Header="{DynamicResource CtxCloneMac}" Command="{Binding CloneSelectedDeviceMacCommand}"/>
                                 <MenuItem Header="{DynamicResource CtxViewDetails}" Command="{Binding OpenDeviceDetailsCommand}"/>
                             </ContextMenu>
                         </DataGrid.ContextMenu>
@@ -861,12 +913,20 @@
                     </Grid.RowDefinitions>
 
                     <DockPanel Grid.Row="0" Margin="0,0,0,12">
-                        <Button DockPanel.Dock="Right" Command="{Binding RefreshAdaptersCommand}" Style="{StaticResource PrimaryBtn}" VerticalAlignment="Center">
-                            <StackPanel Orientation="Horizontal">
-                                <Path Data="{StaticResource IconRefresh}" Stroke="{DynamicResource OnAccentBrush}" StrokeThickness="1.75" Width="13" Height="13" Stretch="Uniform" Margin="0,0,6,0"/>
-                                <TextBlock Text="{DynamicResource LblRefreshAdapters}"/>
-                            </StackPanel>
-                        </Button>
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Button Command="{Binding RestoreOriginalWifiMacCommand}" Style="{StaticResource ModernBtn}" Margin="0,0,8,0">
+                                <StackPanel Orientation="Horizontal">
+                                    <Path Data="{StaticResource IconUndo}" Stroke="{DynamicResource TextSecondaryBrush}" StrokeThickness="1.75" Width="13" Height="13" Stretch="Uniform" Margin="0,0,6,0"/>
+                                    <TextBlock Text="{DynamicResource BtnRestoreOriginalMac}"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Command="{Binding RefreshAdaptersCommand}" Style="{StaticResource PrimaryBtn}">
+                                <StackPanel Orientation="Horizontal">
+                                    <Path Data="{StaticResource IconRefresh}" Stroke="{DynamicResource OnAccentBrush}" StrokeThickness="1.75" Width="13" Height="13" Stretch="Uniform" Margin="0,0,6,0"/>
+                                    <TextBlock Text="{DynamicResource LblRefreshAdapters}"/>
+                                </StackPanel>
+                            </Button>
+                        </StackPanel>
                         <StackPanel>
                             <TextBlock Text="{DynamicResource NavAdapters}" Style="{StaticResource PageTitle}"/>
                             <TextBlock Text="{DynamicResource BadgeSuitableArp}" Style="{StaticResource PageSubtitle}"/>
@@ -933,15 +993,67 @@
                     </Grid.RowDefinitions>
 
                     <DockPanel Grid.Row="0" Margin="0,0,0,12">
-                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                            <Button Content="{DynamicResource BtnRefresh}" Command="{Binding RefreshHistoryCommand}" Style="{StaticResource ModernBtn}" Margin="0,0,8,0"/>
-                            <Button Content="{DynamicResource BtnDeleteSelected}" Command="{Binding DeleteHistorySessionCommand}" Style="{StaticResource DangerBtn}"/>
-                        </StackPanel>
+                        <WrapPanel DockPanel.Dock="Right" VerticalAlignment="Center" Margin="6,0,0,0">
+                            <Border Background="{DynamicResource InfoBadgeBgBrush}" CornerRadius="10" Padding="9,4" Margin="2,2,6,2"
+                                    VerticalAlignment="Center"
+                                    Visibility="{Binding HasSelectedHistory, Converter={StaticResource BoolToVis}}">
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <TextBlock Text="{DynamicResource LblSelectedCountPrefix}" FontSize="11" FontWeight="SemiBold"
+                                               Foreground="{DynamicResource AccentBrush}" Margin="0,0,4,0"/>
+                                    <TextBlock Text="{Binding SelectedHistoryCount}" FontSize="11" FontWeight="Bold"
+                                               Style="{StaticResource MonoText}" Foreground="{DynamicResource AccentBrush}"/>
+                                </StackPanel>
+                            </Border>
+                            <Button Command="{Binding ToggleHistoryItemSelectionCommand}"
+                                    IsEnabled="{Binding HasSelectedHistoryRow}"
+                                    Margin="2">
+                                <Button.Style>
+                                    <Style TargetType="Button" BasedOn="{StaticResource ModernBtn}">
+                                        <Setter Property="Content" Value="{DynamicResource BtnSelectRecord}"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding SelectedHistorySession.IsSelected}" Value="True">
+                                                <Setter Property="Content" Value="{DynamicResource BtnDeselectRecord}"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Button.Style>
+                            </Button>
+                            <Button Content="{DynamicResource BtnSelectAll}" Command="{Binding SelectAllHistoryCommand}"
+                                    IsEnabled="{Binding HasHistorySessions}" Style="{StaticResource ModernBtn}" Margin="2"/>
+                            <Button Content="{DynamicResource BtnClearSelection}" Command="{Binding ClearHistorySelectionCommand}"
+                                    Visibility="{Binding HasSelectedHistory, Converter={StaticResource BoolToVis}}"
+                                    Style="{StaticResource ModernBtn}" Margin="2"/>
+                            <Button Content="{DynamicResource BtnRefresh}" Command="{Binding RefreshHistoryCommand}"
+                                    Style="{StaticResource ModernBtn}" Margin="2"/>
+                            <Button Content="{DynamicResource BtnDeleteSelected}" Command="{Binding DeleteHistorySessionCommand}"
+                                    IsEnabled="{Binding CanDeleteSelectedHistory}" Style="{StaticResource DangerBtn}" Margin="2"/>
+                            <Button Content="{DynamicResource BtnDeleteAll}" Command="{Binding DeleteAllHistoryCommand}"
+                                    IsEnabled="{Binding HasHistorySessions}" Style="{StaticResource DangerBtn}" Margin="2,2,0,2"/>
+                        </WrapPanel>
                         <TextBlock Text="{DynamicResource NavHistory}" Style="{StaticResource PageTitle}" VerticalAlignment="Center"/>
                     </DockPanel>
 
-                    <DataGrid Grid.Row="1" ItemsSource="{Binding ScanHistory}" SelectedItem="{Binding SelectedHistorySession}" Style="{StaticResource ModernGrid}">
+                    <DataGrid Grid.Row="1" ItemsSource="{Binding ScanHistory}" SelectedItem="{Binding SelectedHistorySession}"
+                              SelectionMode="Extended" Style="{StaticResource ModernGrid}">
+                        <DataGrid.ContextMenu>
+                            <ContextMenu>
+                                <MenuItem Header="{DynamicResource CtxToggleSelectRecord}" Command="{Binding ToggleHistoryItemSelectionCommand}"/>
+                                <MenuItem Header="{DynamicResource CtxSelectAllRecords}" Command="{Binding SelectAllHistoryCommand}"/>
+                                <MenuItem Header="{DynamicResource CtxClearRecordSelection}" Command="{Binding ClearHistorySelectionCommand}"/>
+                                <Separator/>
+                                <MenuItem Header="{DynamicResource BtnDeleteSelected}" Command="{Binding DeleteHistorySessionCommand}"/>
+                                <MenuItem Header="{DynamicResource CtxDeleteAllRecords}" Command="{Binding DeleteAllHistoryCommand}"/>
+                            </ContextMenu>
+                        </DataGrid.ContextMenu>
                         <DataGrid.Columns>
+                            <DataGridTemplateColumn Width="40" CanUserResize="False" CanUserReorder="False">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                  HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
                             <DataGridTextColumn Header="#" Binding="{Binding Id}" Width="55">
                                 <DataGridTextColumn.ElementStyle><Style TargetType="TextBlock" BasedOn="{StaticResource MonoText}"/></DataGridTextColumn.ElementStyle>
                             </DataGridTextColumn>
@@ -1134,6 +1246,12 @@
                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                 <Button Content="AR / EN" Command="{Binding ToggleLanguageCommand}" Style="{StaticResource ModernBtn}" Margin="0,0,6,0"/>
                                 <Button Content="Dark / Light" Command="{Binding ToggleThemeCommand}" Style="{StaticResource ModernBtn}"/>
+                                <CheckBox Content="{DynamicResource LblAutoRebindSetting}"
+                                          IsChecked="{Binding AutoRefreshOnNetworkChange}"
+                                          Foreground="{DynamicResource TextPrimaryBrush}"
+                                          FontSize="11.5"
+                                          VerticalAlignment="Center"
+                                          Margin="14,0,0,0"/>
                             </StackPanel>
                         </DockPanel>
                     </Border>
@@ -1163,7 +1281,7 @@
                                         <Image Source="Assets/h-arpscan.ico" Width="46" Height="46" RenderOptions.BitmapScalingMode="HighQuality"/>
                                     </Border>
                                     <StackPanel VerticalAlignment="Center">
-                                        <TextBlock Text="H-arpscan v2.0.0" FontSize="24" FontWeight="Bold" Foreground="{DynamicResource AccentBrush}"/>
+                                        <TextBlock Text="H-arpscan v2.2.1" FontSize="24" FontWeight="Bold" Foreground="{DynamicResource AccentBrush}"/>
                                         <TextBlock Text="{DynamicResource AppSubtitle}" FontSize="13.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,4,0,0"/>
                                     </StackPanel>
                                 </StackPanel>

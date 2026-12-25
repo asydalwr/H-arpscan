@@ -26,6 +26,7 @@ public partial class App : Application
         services.AddSingleton<NpcapDiagnosticsService>();
         services.AddSingleton<OuiLookupService>();
         services.AddSingleton<NetworkAdapterService>();
+        services.AddSingleton<MacChangerService>();
         services.AddSingleton<IHostnameResolver, ReverseDnsHostnameResolver>();
         services.AddSingleton<ArpScanEngine>();
         services.AddSingleton<SqliteHistoryRepository>();
@@ -57,6 +58,9 @@ public partial class App : Application
             MessageBox.Show(args.Exception.Message, "H-arpscan Error", MessageBoxButton.OK, MessageBoxImage.Error);
             args.Handled = true;
         };
+
+        var mainViewModel = _serviceProvider.GetRequiredService<MainViewModel>();
+        mainViewModel.QueueStartupMacAction(e.Args);
 
         var mainWindow = _serviceProvider.GetRequiredService<MainWindow>();
         mainWindow.Show();
