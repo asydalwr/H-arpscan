@@ -185,4 +185,9 @@
     <sys:String x:Key="CtxSelectAllRecords">تحديد جميع السجلات</sys:String>
     <sys:String x:Key="CtxClearRecordSelection">إلغاء تحديد السجلات</sys:String>
     <sys:String x:Key="CtxDeleteAllRecords">حذف جميع السجلات</sys:String>
+
+    <sys:String x:Key="BtnCompactDb">ضغط القاعدة</sys:String>
+    <sys:String x:Key="LblHistoryRetention">أقصى عدد للسجلات:</sys:String>
+    <sys:String x:Key="LblDbSizePrefix">حجم القاعدة:</sys:String>
+    <sys:String x:Key="LblRetentionHint">(0 = بلا حد)</sys:String>
 </ResourceDictionary>

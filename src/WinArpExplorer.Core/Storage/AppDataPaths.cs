@@ -13,6 +13,7 @@ public static class AppDataPaths
 
     public const string ProductFolderName = "H-arpscan";
     public const string LegacyFolderName = "WinArpExplorer";
+    public const long MaxLegacyDbMigrationBytes = 128L * 1024 * 1024;
 
     public static string BaseDirectory
     {
@@ -40,6 +41,21 @@ public static class AppDataPaths
     public static string HistoryDbPath => Path.Combine(BaseDirectory, "h-arpscan.db");
     public static string OuiCachePath => Path.Combine(BaseDirectory, "oui.csv");
     public static string LogsDirectory => Path.Combine(BaseDirectory, "logs");
+
+    public static bool ShouldMigrateLegacyDatabase(string legacyDbPath, long maxBytes = MaxLegacyDbMigrationBytes)
+    {
+        if (string.IsNullOrWhiteSpace(legacyDbPath) || maxBytes <= 0 || !File.Exists(legacyDbPath))
+            return false;
+
+        try
+        {
+            return new FileInfo(legacyDbPath).Length <= maxBytes;
+        }
+        catch
+        {
+            return false;
+        }
+    }
 
     public static void EnsureParentDirectory(string filePath)
     {
@@ -98,7 +114,8 @@ public static class AppDataPaths
 
     /// <summary>
     /// Copies legacy WinArpExplorer data files to H-arpscan if the new files do not yet exist.
-    /// The legacy folder is left untouched as a backup.
+    /// The legacy folder is left untouched as a backup. Oversized legacy databases are skipped
+    /// to avoid duplicating multi-gigabyte files on disk.
     /// </summary>
     public static void EnsureMigratedFromLegacy(IAppLogger? logger = null)
     {
@@ -120,9 +137,23 @@ public static class AppDataPaths
                 Directory.CreateDirectory(BaseDirectory);
 
                 CopyIfMissing(Path.Combine(legacy, "settings.json"), SettingsFilePath, logger);
-                CopyIfMissing(Path.Combine(legacy, "winarp.db"), HistoryDbPath, logger);
-                CopyIfMissing(Path.Combine(legacy, "winarp.db-wal"), HistoryDbPath + "-wal", logger);
-                CopyIfMissing(Path.Combine(legacy, "winarp.db-shm"), HistoryDbPath + "-shm", logger);
+
+                string legacyDb = Path.Combine(legacy, "winarp.db");
+                if (File.Exists(legacyDb) && !File.Exists(HistoryDbPath))
+                {
+                    if (ShouldMigrateLegacyDatabase(legacyDb))
+                    {
+                        CopyIfMissing(legacyDb, HistoryDbPath, logger);
+                        CopyIfMissing(legacyDb + "-wal", HistoryDbPath + "-wal", logger);
+                        CopyIfMissing(legacyDb + "-shm", HistoryDbPath + "-shm", logger);
+                    }
+                    else
+                    {
+                        long sizeMb = new FileInfo(legacyDb).Length / (1024 * 1024);
+                        logger?.Warn("Migration", $"Skipped copying oversized legacy 'winarp.db' ({sizeMb} MB > {MaxLegacyDbMigrationBytes / (1024 * 1024)} MB). Compact or remove '{legacyDb}' manually if no longer needed.");
+                    }
+                }
+
                 CopyIfMissing(Path.Combine(legacy, "oui.csv"), OuiCachePath, logger);
             }
             catch (Exception ex)

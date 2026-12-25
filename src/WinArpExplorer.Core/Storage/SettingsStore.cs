@@ -103,6 +103,7 @@ public sealed class SettingsStore
         settings.DefaultPacketsPerSecond = Math.Clamp(settings.DefaultPacketsPerSecond, 5, 2000);
         settings.LargeRangeWarningThreshold = Math.Clamp(settings.LargeRangeWarningThreshold, 16, 65536);
         settings.MaxAllowedHosts = Math.Clamp(settings.MaxAllowedHosts, 1, 65536);
+        settings.MaxHistorySessions = Math.Clamp(settings.MaxHistorySessions, 0, 1000);
         settings.OriginalMacBackups = settings.OriginalMacBackups is null
             ? new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
             : new Dictionary<string, string>(settings.OriginalMacBackups, StringComparer.OrdinalIgnoreCase);

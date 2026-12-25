@@ -1158,4 +1158,138 @@ public sealed class CoreTests
             Directory.Delete(tempDir, recursive: true);
         }
     }
+
+    [Fact]
+    public void SqliteHistory_PruneOldSessions_AndCompactDatabase_ReclaimSpace()
+    {
+        string tempDir = Path.Combine(Path.GetTempPath(), $"harpscan-vac-{Guid.NewGuid()}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            string dbPath = Path.Combine(tempDir, "history.db");
+            var repo = new SqliteHistoryRepository(dbPath);
+            string bigNote = new string('X', 2048);
+
+            for (int i = 0; i < 6; i++)
+            {
+                var devices = Enumerable.Range(1, 30)
+                    .Select(j => new DiscoveredDevice
+                    {
+                        IpAddress = $"192.168.1.{j}",
+                        IpNumeric = (uint)j,
+                        MacAddress = $"00:11:22:33:{i:X2}:{j:X2}",
+                        Notes = bigNote
+                    })
+                    .ToList();
+
+                repo.SaveScanResult(new ScanExecutionResult
+                {
+                    Summary = new ScanSessionSummary
+                    {
+                        TargetRange = "192.168.1.0/24",
+                        Status = ScanRunStatus.Completed,
+                        StartedAtUtc = DateTimeOffset.UtcNow,
+                        CompletedAtUtc = DateTimeOffset.UtcNow,
+                        DevicesFound = devices.Count
+                    },
+                    Devices = devices
+                });
+            }
+
+            long sizeWith6 = repo.GetDatabaseSizeBytes();
+            Assert.Equal(6, repo.GetRecentSessions(20).Count);
+
+            // Prune keeps newest 2 sessions only
+            Assert.Equal(4, repo.PruneOldSessions(2));
+            Assert.Equal(2, repo.GetRecentSessions(20).Count);
+            Assert.Equal(0, repo.PruneOldSessions(0));
+
+            // Compact shrinks the file dramatically after pruning
+            (long before, long after) = repo.CompactDatabase();
+            Assert.True(before >= sizeWith6 * 0.5);
+            Assert.True(after < before);
+
+            // DeleteAllSessions auto-compacts as well
+            Assert.Equal(2, repo.DeleteAllSessions());
+            Assert.True(repo.GetDatabaseSizeBytes() <= after);
+        }
+        finally
+        {
+            Directory.Delete(tempDir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task ScanEngine_CapsConflictMacs_DuringArpStorm()
+    {
+        var provider = new MockPacketCaptureProvider();
+        var adapterInfo = CreateMockAdapter();
+        int totalUniqueMacs = ArpScanEngine.MaxTrackedConflictMacs + 40;
+
+        provider.AdapterFactory = () =>
+        {
+            var mock = new MockPacketCaptureAdapter(adapterInfo.NpcapDeviceName!);
+            mock.OnPacketSent = (frame, m) =>
+            {
+                if (ArpPacketCodec.TryParseArpFrame(frame, out ArpFrame? req) && req is not null && req.TargetIp.ToString() == "192.168.10.1")
+                {
+                    for (int i = 1; i <= totalUniqueMacs; i++)
+                    {
+                        byte[] spoofMac = { 0x02, 0xAA, 0xBB, 0x00, (byte)(i >> 8), (byte)(i & 0xFF) };
+                        m.EnqueueIncoming(BuildMockArpReply(spoofMac, req.TargetIp, adapterInfo.MacBytes, adapterInfo.IPv4Address!));
+                    }
+                }
+            };
+            return mock;
+        };
+
+        var engine = new ArpScanEngine(provider, new OuiLookupService(Path.Combine(Path.GetTempPath(), $"oui-cap-{Guid.NewGuid()}.csv")));
+        var cfg = new ScanConfiguration
+        {
+            Adapter = adapterInfo,
+            ScopeMode = ScanScopeMode.SingleIp,
+            ManualCidr = "192.168.10.1",
+            TimeoutMs = 200,
+            Retries = 1,
+            PacketsPerSecond = 500,
+            EnableReverseDns = false
+        };
+
+        ScanExecutionResult result = await engine.ExecuteScanAsync(cfg);
+        Assert.Equal(1, result.Devices.Count);
+        DiscoveredDevice dev = result.Devices[0];
+        Assert.Equal(DeviceStatus.Conflict, dev.Status);
+        Assert.Equal(ArpScanEngine.MaxTrackedConflictMacs, dev.ConflictMacs.Count);
+        Assert.Contains($"truncated at {ArpScanEngine.MaxTrackedConflictMacs}", dev.Notes);
+    }
+
+    [Fact]
+    public void AppDataPaths_AndSettingsStore_EnforceMigrationCapAndHistoryRetentionClamping()
+    {
+        string tempDir = Path.Combine(Path.GetTempPath(), $"harpscan-mig-{Guid.NewGuid()}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            string smallFile = Path.Combine(tempDir, "small.db");
+            string bigFile = Path.Combine(tempDir, "big.db");
+            File.WriteAllBytes(smallFile, new byte[1024]);
+            File.WriteAllBytes(bigFile, new byte[4096]);
+
+            Assert.True(AppDataPaths.ShouldMigrateLegacyDatabase(smallFile, maxBytes: 2048));
+            Assert.False(AppDataPaths.ShouldMigrateLegacyDatabase(bigFile, maxBytes: 2048));
+            Assert.False(AppDataPaths.ShouldMigrateLegacyDatabase(Path.Combine(tempDir, "missing.db"), maxBytes: 2048));
+
+            var store = new SettingsStore(Path.Combine(tempDir, "settings.json"));
+            store.Save(new AppSettings { MaxHistorySessions = 5000 });
+            Assert.Equal(1000, store.Load().MaxHistorySessions);
+            store.Save(new AppSettings { MaxHistorySessions = -5 });
+            Assert.Equal(0, store.Load().MaxHistorySessions);
+            store.Save(new AppSettings { MaxHistorySessions = 25 });
+            Assert.Equal(25, store.Load().MaxHistorySessions);
+        }
+        finally
+        {
+            Directory.Delete(tempDir, recursive: true);
+        }
+    }
 }

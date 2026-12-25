@@ -307,6 +307,9 @@ internal static class Program
                 if (result.Summary.Status == ScanRunStatus.Completed)
                     historyRepo.CompareWithLatestPrevious(result);
                 historyRepo.SaveScanResult(result);
+                int maxSessions = new SettingsStore(logger: logger).Load().MaxHistorySessions;
+                if (maxSessions > 0)
+                    historyRepo.PruneOldSessions(maxSessions);
             }
 
             if (values.TryGetValue("--csv", out string? csvOut) && !string.IsNullOrWhiteSpace(csvOut))

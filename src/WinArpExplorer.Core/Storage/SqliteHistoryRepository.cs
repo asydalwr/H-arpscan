@@ -499,6 +499,7 @@ ORDER BY ip_numeric ASC;";
                 ExecuteNonQuery(conn, "DELETE FROM scan_sessions;");
                 int deletedSessions = WinSqliteNative.sqlite3_changes(conn.Handle);
                 ExecuteNonQuery(conn, "COMMIT;");
+                CompactDatabaseCore(conn);
                 return deletedSessions;
             }
             catch
@@ -506,6 +507,118 @@ ORDER BY ip_numeric ASC;";
                 try { ExecuteNonQuery(conn, "ROLLBACK;"); } catch (Exception rbEx) { _logger.Debug("SQLite", $"Clear-all rollback failed: {rbEx.Message}"); }
                 throw;
             }
+        }
+    }
+
+    public long GetDatabaseSizeBytes()
+    {
+        long total = 0;
+        foreach (string path in new[] { _dbPath, _dbPath + "-wal", _dbPath + "-shm" })
+        {
+            try
+            {
+                if (File.Exists(path))
+                    total += new FileInfo(path).Length;
+            }
+            catch
+            {
+                // Ignore transient stat errors
+            }
+        }
+        return total;
+    }
+
+    public (long BytesBefore, long BytesAfter) CompactDatabase()
+    {
+        lock (_dbLock)
+        {
+            long before = GetDatabaseSizeBytes();
+            using (var conn = OpenConnection())
+            {
+                CompactDatabaseCore(conn);
+            }
+            long after = GetDatabaseSizeBytes();
+            return (before, after);
+        }
+    }
+
+    public int PruneOldSessions(int maxSessions)
+    {
+        if (maxSessions <= 0)
+            return 0;
+
+        lock (_dbLock)
+        {
+            using var conn = OpenConnection();
+            ExecuteNonQuery(conn, "BEGIN TRANSACTION;");
+            try
+            {
+                const string deleteDevicesSql = @"
+DELETE FROM scan_devices
+WHERE session_id IN (
+    SELECT id FROM scan_sessions
+    ORDER BY id DESC
+    LIMIT -1 OFFSET ?1
+);";
+                const string deleteSessionsSql = @"
+DELETE FROM scan_sessions
+WHERE id IN (
+    SELECT id FROM scan_sessions
+    ORDER BY id DESC
+    LIMIT -1 OFFSET ?1
+);";
+
+                IntPtr dStmt = Prepare(conn, deleteDevicesSql);
+                try
+                {
+                    BindInt64(dStmt, 1, maxSessions);
+                    int rc = WinSqliteNative.sqlite3_step(dStmt);
+                    if (rc != WinSqliteNative.SQLITE_DONE)
+                        throw new InvalidOperationException($"SQLite prune devices error ({rc}): {WinSqliteNative.GetErrorMessage(conn.Handle)}");
+                }
+                finally
+                {
+                    WinSqliteNative.sqlite3_finalize(dStmt);
+                }
+
+                int deletedSessions;
+                IntPtr sStmt = Prepare(conn, deleteSessionsSql);
+                try
+                {
+                    BindInt64(sStmt, 1, maxSessions);
+                    int rc = WinSqliteNative.sqlite3_step(sStmt);
+                    if (rc != WinSqliteNative.SQLITE_DONE)
+                        throw new InvalidOperationException($"SQLite prune sessions error ({rc}): {WinSqliteNative.GetErrorMessage(conn.Handle)}");
+                    deletedSessions = WinSqliteNative.sqlite3_changes(conn.Handle);
+                }
+                finally
+                {
+                    WinSqliteNative.sqlite3_finalize(sStmt);
+                }
+
+                ExecuteNonQuery(conn, "COMMIT;");
+                return deletedSessions;
+            }
+            catch
+            {
+                try { ExecuteNonQuery(conn, "ROLLBACK;"); } catch (Exception rbEx) { _logger.Debug("SQLite", $"Prune rollback failed: {rbEx.Message}"); }
+                throw;
+            }
+        }
+    }
+
+    private void CompactDatabaseCore(SqliteConnection conn)
+    {
+        try
+        {
+            ExecuteNonQuery(conn, "PRAGMA wal_checkpoint(TRUNCATE);");
+            ExecuteNonQuery(conn, "VACUUM;");
+            ExecuteNonQuery(conn, "PRAGMA wal_checkpoint(TRUNCATE);");
+        }
+        catch (Exception ex)
+        {
+            _logger.Warn("SQLite", "Database compaction failed.", ex);
+            throw;
         }
     }
 

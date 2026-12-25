@@ -102,6 +102,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _packetsPerSecond = _settings.DefaultPacketsPerSecond;
         _enableReverseDns = _settings.EnableReverseDnsByDefault;
         _autoRefreshOnNetworkChange = _settings.AutoRefreshOnNetworkChange;
+        _maxHistorySessions = _settings.MaxHistorySessions;
 
         DevicesView = CollectionViewSource.GetDefaultView(Devices);
         DevicesView.Filter = FilterDevice;
@@ -222,6 +223,10 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [ObservableProperty] private bool _hasHistorySessions;
     [ObservableProperty] private bool _hasSelectedHistoryRow;
     [ObservableProperty] private bool _canDeleteSelectedHistory;
+    [ObservableProperty] private int _maxHistorySessions = 50;
+    [ObservableProperty] private string _databaseSizeDisplay = "-";
+    [ObservableProperty] private bool _isCompactingDb;
+    [ObservableProperty] private bool _canCompactDb = true;
     [ObservableProperty] private string _comparisonSummaryText = string.Empty;
 
     // OUI
@@ -255,6 +260,24 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _settings.AutoRefreshOnNetworkChange = value;
         if (!_suppressSettingsSave)
             SaveSettingsBackground();
+    }
+
+    partial void OnMaxHistorySessionsChanged(int value)
+    {
+        int clamped = Math.Clamp(value, 0, 1000);
+        if (clamped != value)
+        {
+            MaxHistorySessions = clamped;
+            return;
+        }
+        _settings.MaxHistorySessions = clamped;
+        if (!_suppressSettingsSave)
+            SaveSettingsBackground();
+    }
+
+    partial void OnIsCompactingDbChanged(bool value)
+    {
+        CanCompactDb = !value;
     }
 
     partial void OnSelectedVendorFilterChanged(VendorFilterOption? value) => DevicesView.Refresh();
@@ -773,6 +796,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                     if (result.Summary.Status == ScanRunStatus.Completed)
                         _historyRepo.CompareWithLatestPrevious(result);
                     _historyRepo.SaveScanResult(result);
+                    if (_settings.MaxHistorySessions > 0)
+                        _historyRepo.PruneOldSessions(_settings.MaxHistorySessions);
                 });
                 _lastResult = result;
 
@@ -1334,7 +1359,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     {
         try
         {
-            List<ScanSessionSummary> sessions = await Task.Run(() => _historyRepo.GetRecentSessions(50));
+            int fetchLimit = MaxHistorySessions == 0 ? 100 : Math.Clamp(MaxHistorySessions, 50, 200);
+            List<ScanSessionSummary> sessions = await Task.Run(() => _historyRepo.GetRecentSessions(fetchLimit));
             var prevCheckedIds = ScanHistory.Where(h => h.IsSelected).Select(h => h.Id).ToHashSet();
             long? prevActiveId = SelectedHistorySession?.Id;
 
@@ -1358,6 +1384,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 SelectedHistorySession = restored;
             }
             UpdateHistorySelectionState();
+            RefreshDatabaseSizeDisplay();
         }
         catch (Exception ex)
         {
@@ -1464,13 +1491,66 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             SelectedHistorySession = null;
             HistoryDevices.Clear();
             UpdateHistorySelectionState();
-            ShowBanner("Success", IsArabic ? $"تم حذف جميع السجلات ({deleted})." : $"Deleted all {deleted} history records.");
+            RefreshDatabaseSizeDisplay();
+            ShowBanner("Success", IsArabic
+                ? $"تم حذف جميع السجلات ({deleted}) وضغط قاعدة البيانات ({DatabaseSizeDisplay})."
+                : $"Deleted all {deleted} history records and compacted database ({DatabaseSizeDisplay}).");
         }
         catch (Exception ex)
         {
             _logger.Warn("History", "Failed clearing all scan history.", ex);
             ShowBanner("Error", IsArabic ? $"فشل حذف جميع السجلات: {ex.Message}" : $"Failed deleting all records: {ex.Message}");
         }
+    }
+
+    [RelayCommand]
+    private async Task CompactDatabaseAsync()
+    {
+        if (IsScanning)
+        {
+            ShowBanner("Warning", IsArabic ? "أوقف الفحص قبل ضغط قاعدة البيانات." : "Stop the active scan before compacting the database.");
+            return;
+        }
+        if (IsCompactingDb) return;
+
+        IsCompactingDb = true;
+        try
+        {
+            (long before, long after) = await Task.Run(() => _historyRepo.CompactDatabase());
+            DatabaseSizeDisplay = FormatBytes(after);
+            ShowBanner("Success", IsArabic
+                ? $"تم ضغط قاعدة البيانات: {FormatBytes(before)} ← {FormatBytes(after)}"
+                : $"Database compacted: {FormatBytes(before)} -> {FormatBytes(after)}");
+        }
+        catch (Exception ex)
+        {
+            _logger.Warn("History", "Failed compacting SQLite database.", ex);
+            ShowBanner("Error", IsArabic ? $"فشل ضغط قاعدة البيانات: {ex.Message}" : $"Failed compacting database: {ex.Message}");
+        }
+        finally
+        {
+            IsCompactingDb = false;
+        }
+    }
+
+    private void RefreshDatabaseSizeDisplay()
+    {
+        try
+        {
+            DatabaseSizeDisplay = FormatBytes(_historyRepo.GetDatabaseSizeBytes());
+        }
+        catch
+        {
+            DatabaseSizeDisplay = "-";
+        }
+    }
+
+    private static string FormatBytes(long bytes)
+    {
+        if (bytes < 1024) return $"{bytes} B";
+        if (bytes < 1024 * 1024) return $"{(bytes / 1024.0).ToString("0.#", CultureInfo.InvariantCulture)} KB";
+        if (bytes < 1024L * 1024 * 1024) return $"{(bytes / (1024.0 * 1024.0)).ToString("0.0#", CultureInfo.InvariantCulture)} MB";
+        return $"{(bytes / (1024.0 * 1024.0 * 1024.0)).ToString("0.00", CultureInfo.InvariantCulture)} GB";
     }
 
     [RelayCommand]
@@ -1611,6 +1691,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 PacketsPerSecond = _settings.DefaultPacketsPerSecond;
                 EnableReverseDns = _settings.EnableReverseDnsByDefault;
                 AutoRefreshOnNetworkChange = _settings.AutoRefreshOnNetworkChange;
+                MaxHistorySessions = _settings.MaxHistorySessions;
                 SavedProfiles.Clear();
                 foreach (ScanProfile p in _settings.SavedProfiles)
                     SavedProfiles.Add(p);
