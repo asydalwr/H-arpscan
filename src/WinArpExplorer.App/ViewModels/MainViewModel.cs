@@ -218,6 +218,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     // History & Diff
     [ObservableProperty] private HistorySessionItemViewModel? _selectedHistorySession;
+    [ObservableProperty] private DeviceItemViewModel? _selectedHistoryDevice;
     [ObservableProperty] private int _selectedHistoryCount;
     [ObservableProperty] private bool _hasSelectedHistory;
     [ObservableProperty] private bool _hasHistorySessions;
@@ -363,6 +364,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     partial void OnSelectedHistorySessionChanged(HistorySessionItemViewModel? value)
     {
         UpdateHistorySelectionState();
+        SelectedHistoryDevice = null;
         HistoryDevices.Clear();
         if (value is null) return;
         long sessionId = value.Id;
@@ -375,6 +377,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         {
             List<DiscoveredDevice> list = await Task.Run(() => _historyRepo.GetSessionDevices(sessionId));
             if (SelectedHistorySession?.Id != sessionId) return;
+            SelectedHistoryDevice = null;
             HistoryDevices.Clear();
             foreach (DiscoveredDevice dev in list)
                 HistoryDevices.Add(new DeviceItemViewModel(dev));
@@ -910,7 +913,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         DeviceItemViewModel? target = item ?? SelectedDevice;
         if (target is null) return;
         _ui.CopyToClipboard(target.MacDisplay);
-        ShowBanner("Info", IsArabic ? $"تم نسخ {target.MacDisplay}" : $"Copied {target.MacDisplay}");
+        ShowBanner("Info", IsArabic ? $"تم نسخ {Ltr(target.MacDisplay)}" : $"Copied {target.MacDisplay}");
     }
 
     [RelayCommand]
@@ -1048,7 +1051,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
 
         string warningMsg = IsArabic
-            ? $"هل تريد تغيير عنوان MAC لبطاقة '{wifi.Name}'\nمن: {wifi.MacAddress}\nإلى: {formattedMac}\n\nتنبيه:\n• سينقطع اتصال Wi-Fi لبضع ثوانٍ أثناء إعادة تشغيل الكرت.\n• استخدام MAC جهاز نشط على نفس الشبكة قد يسبب تعارضاً في الاتصال.\n• سيتم حفظ نسخة احتياطية من العنوان الأصلي تلقائياً."
+            ? $"هل تريد تغيير عنوان MAC لبطاقة '{wifi.Name}'\nمن: {Ltr(wifi.MacAddress)}\nإلى: {Ltr(formattedMac)}\n\nتنبيه:\n• سينقطع اتصال Wi-Fi لبضع ثوانٍ أثناء إعادة تشغيل الكرت.\n• استخدام MAC جهاز نشط على نفس الشبكة قد يسبب تعارضاً في الاتصال.\n• سيتم حفظ نسخة احتياطية من العنوان الأصلي تلقائياً."
             : $"Change MAC address for adapter '{wifi.Name}'\nFrom: {wifi.MacAddress}\nTo:   {formattedMac}\n\nWarning:\n• Wi-Fi will disconnect briefly while the adapter restarts.\n• Cloning an active host's MAC on the same LAN may cause L2 conflicts.\n• Your original hardware MAC will be backed up automatically.";
 
         if (!_ui.ConfirmAction("H-arpscan — Wi-Fi MAC Changer", warningMsg))
@@ -1117,7 +1120,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             if (res.Status == MacChangeStatus.AppliedExact)
             {
                 string ok = IsArabic
-                    ? $"تم تغيير عنوان MAC لبطاقة '{wifi.Name}' بنجاح إلى {res.ActualMac}."
+                    ? $"تم تغيير عنوان MAC لبطاقة '{wifi.Name}' بنجاح إلى {Ltr(res.ActualMac)}."
                     : $"Successfully changed '{wifi.Name}' MAC address to {res.ActualMac}.";
                 ShowBanner("Success", ok);
                 _ui.ShowInfo("H-arpscan — MAC Changer", ok);
@@ -1125,7 +1128,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             else if (res.Status == MacChangeStatus.RejectedByDriver && !string.IsNullOrWhiteSpace(res.SuggestedLaaMac))
             {
                 string laaPrompt = IsArabic
-                    ? $"رفض تعريف الواي فاي العنوان الدقيق ({formattedMac}) وأبقى على ({res.ActualMac}).\nتقبل معظم تعريفات Windows العناوين المحلية (LAA: 02/06/0A/0E).\n\nهل تريد تجربة النسخة المتوافقة: {res.SuggestedLaaMac}؟"
+                    ? $"رفض تعريف الواي فاي العنوان الدقيق ({Ltr(formattedMac)}) وأبقى على ({Ltr(res.ActualMac)}).\nتقبل معظم تعريفات Windows العناوين المحلية (LAA: 02/06/0A/0E).\n\nهل تريد تجربة النسخة المتوافقة: {Ltr(res.SuggestedLaaMac)}؟"
                     : $"The Wi-Fi driver did not apply exact MAC ({formattedMac}); current MAC is ({res.ActualMac}).\nMost modern Windows Wi-Fi drivers require a Locally Administered Unicast MAC (second hex digit 2, 6, A, or E).\n\nApply compatible address {res.SuggestedLaaMac} instead?";
 
                 if (_ui.ConfirmAction("H-arpscan — LAA Fallback", laaPrompt))
@@ -1135,7 +1138,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                     if (retryRes.IsSuccess)
                     {
                         string ok = IsArabic
-                            ? $"تم تطبيق عنوان LAA المتوافق بنجاح: {retryRes.ActualMac}"
+                            ? $"تم تطبيق عنوان LAA المتوافق بنجاح: {Ltr(retryRes.ActualMac)}"
                             : $"Applied LAA-compatible MAC address: {retryRes.ActualMac}";
                         ShowBanner("Success", ok);
                         _ui.ShowInfo("H-arpscan — MAC Changer", ok);
@@ -1177,7 +1180,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             if (res.IsSuccess)
             {
                 string ok = IsArabic
-                    ? $"تمت استعادة عنوان MAC الأصلي بنجاح: {res.ActualMac}"
+                    ? $"تمت استعادة عنوان MAC الأصلي بنجاح: {Ltr(res.ActualMac)}"
                     : $"Restored original MAC address: {res.ActualMac}";
                 ShowBanner("Success", ok);
                 _ui.ShowInfo("H-arpscan — MAC Changer", ok);
@@ -1192,6 +1195,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             IsMacChanging = false;
         }
     }
+
+    private static string Ltr(string value) => $"\u200E{value}\u200E";
 
     private void EnsureOriginalMacBackupSaved(NetworkAdapterInfo adapter)
     {
