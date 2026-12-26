@@ -190,4 +190,12 @@
     <sys:String x:Key="LblHistoryRetention">أقصى عدد للسجلات:</sys:String>
     <sys:String x:Key="LblDbSizePrefix">حجم القاعدة:</sys:String>
     <sys:String x:Key="LblRetentionHint">(0 = بلا حد)</sys:String>
+
+    <sys:String x:Key="FilterFavorites">المفضلة</sys:String>
+    <sys:String x:Key="CtxToggleFavoriteMac">حفظ / إزالة من المفضلة</sys:String>
+    <sys:String x:Key="LblFavoriteMacs">الماكات المفضّلة:</sys:String>
+    <sys:String x:Key="BtnApplyFavoriteMac">تطبيق MAC</sys:String>
+    <sys:String x:Key="BtnRemoveFavorite">إزالة</sys:String>
+    <sys:String x:Key="ColFav">مفضل</sys:String>
+    <sys:String x:Key="TooltipToggleFavorite">حفظ أو إزالة MAC من المفضلة</sys:String>
 </ResourceDictionary>

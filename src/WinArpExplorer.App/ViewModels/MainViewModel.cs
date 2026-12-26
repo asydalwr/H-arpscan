@@ -34,7 +34,8 @@ public enum DeviceFilterMode
 {
     All,
     ConflictsOnly,
-    NewOnly
+    NewOnly,
+    FavoritesOnly
 }
 
 public sealed class VendorFilterOption
@@ -111,6 +112,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         HistoryDevicesView = CollectionViewSource.GetDefaultView(HistoryDevices);
         HistoryDevicesView.Filter = FilterHistoryDevice;
         RebuildHistoryVendorFilters();
+        SyncFavoriteMacsFromSettings();
 
         foreach (ScanProfile p in _settings.SavedProfiles)
             SavedProfiles.Add(p);
@@ -164,6 +166,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public ObservableCollection<DeviceItemViewModel> HistoryDevices { get; } = new();
     public ICollectionView HistoryDevicesView { get; }
     public ObservableCollection<VendorFilterOption> HistoryVendorFilters { get; } = new();
+    public ObservableCollection<FavoriteMacEntry> FavoriteMacs { get; } = new();
+    private readonly HashSet<string> _favoriteMacSet = new(StringComparer.OrdinalIgnoreCase);
     public ObservableCollection<DeviceItemViewModel> DisappearedDevices { get; } = new();
     public ObservableCollection<ScanProfile> SavedProfiles { get; } = new();
     public ObservableCollection<LogEntry> LogEntries { get; } = new();
@@ -227,6 +231,10 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [ObservableProperty] private DeviceItemViewModel? _selectedHistoryDevice;
     [ObservableProperty] private VendorFilterOption? _selectedHistoryVendorFilter;
     [ObservableProperty] private bool _groupHistoryByVendor;
+    [ObservableProperty] private bool _showHistoryFavoritesOnly;
+    [ObservableProperty] private FavoriteMacEntry? _selectedFavoriteMac;
+    [ObservableProperty] private int _favoriteMacsCount;
+    [ObservableProperty] private bool _hasFavoriteMacs;
     [ObservableProperty] private int _selectedHistoryCount;
     [ObservableProperty] private bool _hasSelectedHistory;
     [ObservableProperty] private bool _hasHistorySessions;
@@ -313,6 +321,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
         HistoryDevicesView.Refresh();
     }
+
+    partial void OnShowHistoryFavoritesOnlyChanged(bool value) => HistoryDevicesView.Refresh();
 
     partial void OnIsDarkThemeChanged(bool value)
     {
@@ -402,7 +412,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             SelectedHistoryDevice = null;
             HistoryDevices.Clear();
             foreach (DiscoveredDevice dev in list)
-                HistoryDevices.Add(new DeviceItemViewModel(dev));
+                HistoryDevices.Add(new DeviceItemViewModel(dev) { IsFavorite = IsMacFavorite(dev.MacAddress) });
             RebuildHistoryVendorFilters();
         }
         catch (Exception ex)
@@ -751,7 +761,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 {
                     if (!deviceIndex.TryGetValue(dev.IpNumeric, out DeviceItemViewModel? vm))
                     {
-                        vm = new DeviceItemViewModel(dev);
+                        vm = new DeviceItemViewModel(dev) { IsFavorite = IsMacFavorite(dev.MacAddress) };
                         deviceIndex[dev.IpNumeric] = vm;
                         InsertSortedByIp(vm);
                     }
@@ -974,6 +984,143 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     {
         SelectedHistoryVendorFilter = HistoryVendorFilters.FirstOrDefault(v => v.IsAll);
         GroupHistoryByVendor = false;
+        ShowHistoryFavoritesOnly = false;
+    }
+
+    [RelayCommand]
+    private void ToggleFavoriteMac(DeviceItemViewModel? item)
+    {
+        DeviceItemViewModel? target = item ?? SelectedDevice;
+        if (target is null) return;
+
+        if (!MacChangerService.TryNormalizeTargetMac(target.Model.MacAddress, out _, out _, out string formattedMac, out string? err))
+        {
+            ShowBanner("Warning", IsArabic ? $"لا يمكن حفظ عنوان MAC غير صالح: {err}" : $"Cannot favorite invalid MAC: {err}");
+            return;
+        }
+
+        int existingIdx = _settings.FavoriteMacs.FindIndex(f =>
+            string.Equals(f.MacAddress, formattedMac, StringComparison.OrdinalIgnoreCase));
+
+        if (existingIdx >= 0)
+        {
+            _settings.FavoriteMacs.RemoveAt(existingIdx);
+            SaveSettingsBackground();
+            SyncFavoriteMacsFromSettings();
+            DevicesView.Refresh();
+            HistoryDevicesView.Refresh();
+            ShowBanner("Info", IsArabic
+                ? $"تمت إزالة {Ltr(formattedMac)} من المفضلة."
+                : $"Removed {formattedMac} from favorites.");
+            return;
+        }
+
+        if (_settings.FavoriteMacs.Count >= SettingsStore.MaxFavoriteMacs)
+        {
+            ShowBanner("Warning", IsArabic
+                ? $"تم الوصول للحد الأقصى للمفضلة ({SettingsStore.MaxFavoriteMacs})."
+                : $"Reached maximum saved favorites ({SettingsStore.MaxFavoriteMacs}).");
+            return;
+        }
+
+        string label = !string.IsNullOrWhiteSpace(target.Hostname) && target.Hostname != "-"
+            ? target.Hostname.Trim()
+            : target.IpAddress;
+
+        _settings.FavoriteMacs.Insert(0, new FavoriteMacEntry
+        {
+            MacAddress = formattedMac,
+            Label = label,
+            Vendor = NormalizeVendorName(target.Vendor),
+            SavedAtUtc = DateTimeOffset.UtcNow
+        });
+
+        SaveSettingsBackground();
+        SyncFavoriteMacsFromSettings();
+        SelectedFavoriteMac = FavoriteMacs.FirstOrDefault(f =>
+            string.Equals(f.MacAddress, formattedMac, StringComparison.OrdinalIgnoreCase));
+        DevicesView.Refresh();
+        HistoryDevicesView.Refresh();
+        ShowBanner("Success", IsArabic
+            ? $"تم حفظ {Ltr(formattedMac)} في المفضلة."
+            : $"Saved {formattedMac} to favorites.");
+    }
+
+    [RelayCommand]
+    private void CopyFavoriteMac(FavoriteMacEntry? entry)
+    {
+        FavoriteMacEntry? target = entry ?? SelectedFavoriteMac;
+        if (target is null) return;
+        _ui.CopyToClipboard(target.MacAddress);
+        ShowBanner("Info", IsArabic ? $"تم نسخ {Ltr(target.MacAddress)}" : $"Copied {target.MacAddress}");
+    }
+
+    [RelayCommand]
+    private Task ApplyFavoriteMacAsync(FavoriteMacEntry? entry)
+    {
+        FavoriteMacEntry? target = entry ?? SelectedFavoriteMac;
+        if (target is null) return Task.CompletedTask;
+        return ApplyWifiMacWithPromptAsync(target.MacAddress);
+    }
+
+    [RelayCommand]
+    private void RemoveFavoriteMac(FavoriteMacEntry? entry)
+    {
+        FavoriteMacEntry? target = entry ?? SelectedFavoriteMac;
+        if (target is null) return;
+
+        int removed = _settings.FavoriteMacs.RemoveAll(f =>
+            string.Equals(f.MacAddress, target.MacAddress, StringComparison.OrdinalIgnoreCase));
+        if (removed <= 0) return;
+
+        SaveSettingsBackground();
+        SyncFavoriteMacsFromSettings();
+        DevicesView.Refresh();
+        HistoryDevicesView.Refresh();
+        ShowBanner("Info", IsArabic
+            ? $"تمت إزالة {Ltr(target.MacAddress)} من المفضلة."
+            : $"Removed {target.MacAddress} from favorites.");
+    }
+
+    private void SyncFavoriteMacsFromSettings()
+    {
+        string? prevMac = SelectedFavoriteMac?.MacAddress;
+        _favoriteMacSet.Clear();
+        FavoriteMacs.Clear();
+        foreach (FavoriteMacEntry fav in _settings.FavoriteMacs)
+        {
+            if (MacChangerService.TryNormalizeTargetMac(fav.MacAddress, out _, out _, out string formatted, out _) &&
+                _favoriteMacSet.Add(formatted))
+            {
+                fav.MacAddress = formatted;
+                FavoriteMacs.Add(fav);
+            }
+        }
+
+        FavoriteMacsCount = FavoriteMacs.Count;
+        HasFavoriteMacs = FavoriteMacs.Count > 0;
+        SelectedFavoriteMac = prevMac is not null
+            ? FavoriteMacs.FirstOrDefault(f => string.Equals(f.MacAddress, prevMac, StringComparison.OrdinalIgnoreCase))
+              ?? FavoriteMacs.FirstOrDefault()
+            : FavoriteMacs.FirstOrDefault();
+
+        SyncDeviceFavoriteFlags();
+    }
+
+    private void SyncDeviceFavoriteFlags()
+    {
+        foreach (DeviceItemViewModel vm in Devices)
+            vm.IsFavorite = IsMacFavorite(vm.Model.MacAddress);
+        foreach (DeviceItemViewModel vm in HistoryDevices)
+            vm.IsFavorite = IsMacFavorite(vm.Model.MacAddress);
+    }
+
+    private bool IsMacFavorite(string? mac)
+    {
+        if (string.IsNullOrWhiteSpace(mac))
+            return false;
+        return MacChangerService.TryNormalizeTargetMac(mac, out _, out _, out string formatted, out _) &&
+               _favoriteMacSet.Contains(formatted);
     }
 
     [RelayCommand]
@@ -1727,6 +1874,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 EnableReverseDns = _settings.EnableReverseDnsByDefault;
                 AutoRefreshOnNetworkChange = _settings.AutoRefreshOnNetworkChange;
                 MaxHistorySessions = _settings.MaxHistorySessions;
+                SyncFavoriteMacsFromSettings();
+                DevicesView.Refresh();
+                HistoryDevicesView.Refresh();
                 SavedProfiles.Clear();
                 foreach (ScanProfile p in _settings.SavedProfiles)
                     SavedProfiles.Add(p);
@@ -1769,6 +1919,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             return false;
         if (SelectedDeviceFilter == DeviceFilterMode.NewOnly && !d.IsNewDevice && d.Status != DeviceStatus.New)
             return false;
+        if (SelectedDeviceFilter == DeviceFilterMode.FavoritesOnly && !d.IsFavorite)
+            return false;
         if (SelectedVendorFilter is { IsAll: false } vf &&
             !string.Equals(NormalizeVendorName(d.Vendor), vf.Key, StringComparison.OrdinalIgnoreCase))
             return false;
@@ -1788,6 +1940,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     {
         if (obj is not DeviceItemViewModel d) return false;
 
+        if (ShowHistoryFavoritesOnly && !d.IsFavorite)
+            return false;
         if (SelectedHistoryVendorFilter is { IsAll: false } vf &&
             !string.Equals(NormalizeVendorName(d.Vendor), vf.Key, StringComparison.OrdinalIgnoreCase))
             return false;

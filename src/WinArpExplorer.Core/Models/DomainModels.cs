@@ -274,12 +274,26 @@ public sealed class AppSettings
     public string? CustomOuiFilePath { get; set; }
     public bool AutoRefreshOnNetworkChange { get; set; } = true;
     public Dictionary<string, string> OriginalMacBackups { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+    public List<FavoriteMacEntry> FavoriteMacs { get; set; } = new();
     public List<ScanProfile> SavedProfiles { get; set; } = new()
     {
         new ScanProfile { Name = "Quick Scan", TimeoutMs = 700, Retries = 1, PacketsPerSecond = 500, EnableReverseDns = false },
         new ScanProfile { Name = "Standard Scan", TimeoutMs = 1200, Retries = 2, PacketsPerSecond = 250, EnableReverseDns = true },
         new ScanProfile { Name = "Detailed Scan", TimeoutMs = 2500, Retries = 3, PacketsPerSecond = 150, EnableReverseDns = true }
     };
+}
+
+public sealed class FavoriteMacEntry
+{
+    public string MacAddress { get; set; } = string.Empty;
+    public string Label { get; set; } = string.Empty;
+    public string Vendor { get; set; } = string.Empty;
+    public DateTimeOffset SavedAtUtc { get; set; } = DateTimeOffset.UtcNow;
+
+    [JsonIgnore]
+    public string DisplayText => string.IsNullOrWhiteSpace(Label)
+        ? MacAddress
+        : $"{Label} — {MacAddress}";
 }
 
 public enum MacChangeStatus

@@ -190,4 +190,12 @@
     <sys:String x:Key="LblHistoryRetention">Max history sessions:</sys:String>
     <sys:String x:Key="LblDbSizePrefix">DB size:</sys:String>
     <sys:String x:Key="LblRetentionHint">(0 = unlimited)</sys:String>
+
+    <sys:String x:Key="FilterFavorites">Favorites</sys:String>
+    <sys:String x:Key="CtxToggleFavoriteMac">Save / Remove Favorite MAC</sys:String>
+    <sys:String x:Key="LblFavoriteMacs">Favorite MACs:</sys:String>
+    <sys:String x:Key="BtnApplyFavoriteMac">Apply MAC</sys:String>
+    <sys:String x:Key="BtnRemoveFavorite">Remove</sys:String>
+    <sys:String x:Key="ColFav">Fav</sys:String>
+    <sys:String x:Key="TooltipToggleFavorite">Save or remove MAC from favorites</sys:String>
 </ResourceDictionary>

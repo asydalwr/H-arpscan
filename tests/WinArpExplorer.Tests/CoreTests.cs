@@ -1292,4 +1292,49 @@ public sealed class CoreTests
             Directory.Delete(tempDir, recursive: true);
         }
     }
+
+    [Fact]
+    public async Task SettingsStore_NormalizesAndPersistsFavoriteMacs()
+    {
+        string tempDir = Path.Combine(Path.GetTempPath(), $"harpscan-fav-{Guid.NewGuid()}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            string settingsPath = Path.Combine(tempDir, "settings.json");
+            string backupPath = Path.Combine(tempDir, "backup.json");
+            var store = new SettingsStore(settingsPath);
+
+            var settings = new AppSettings
+            {
+                FavoriteMacs = new List<FavoriteMacEntry>
+                {
+                    new() { MacAddress = "00-1a-2b-3c-4d-5e", Label = "Router\r\nMain", Vendor = "Cisco" },
+                    new() { MacAddress = "00:1A:2B:3C:4D:5E", Label = "Duplicate", Vendor = "Other" },
+                    new() { MacAddress = "01:00:5E:00:00:01", Label = "Multicast", Vendor = "Invalid" },
+                    new() { MacAddress = "00:00:00:00:00:00", Label = "Zero", Vendor = "Invalid" },
+                    new() { MacAddress = "bad-mac", Label = "Garbage", Vendor = "Invalid" },
+                    new() { MacAddress = "aabb.ccdd.eeff", Label = new string('L', 120), Vendor = "Apple" }
+                }
+            };
+
+            store.Save(settings);
+            AppSettings loaded = store.Load();
+            Assert.Equal(2, loaded.FavoriteMacs.Count);
+            Assert.Equal("00:1A:2B:3C:4D:5E", loaded.FavoriteMacs[0].MacAddress);
+            Assert.Equal("Router  Main", loaded.FavoriteMacs[0].Label);
+            Assert.Equal("AA:BB:CC:DD:EE:FF", loaded.FavoriteMacs[1].MacAddress);
+            Assert.Equal(80, loaded.FavoriteMacs[1].Label.Length);
+            Assert.Contains("AA:BB:CC:DD:EE:FF", loaded.FavoriteMacs[1].DisplayText);
+
+            await store.ExportBackupAsync(loaded, backupPath);
+            AppSettings imported = await store.ImportBackupAsync(backupPath);
+            Assert.Equal(2, imported.FavoriteMacs.Count);
+            Assert.Equal("00:1A:2B:3C:4D:5E", imported.FavoriteMacs[0].MacAddress);
+            Assert.Equal("AA:BB:CC:DD:EE:FF", imported.FavoriteMacs[1].MacAddress);
+        }
+        finally
+        {
+            Directory.Delete(tempDir, recursive: true);
+        }
+    }
 }
