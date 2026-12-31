@@ -42,7 +42,7 @@ jobs:
         run: |
           $selfContained = if ("${{ github.event_name }}" -eq "workflow_dispatch") { "${{ inputs.self_contained }}" } else { "true" }
           $refName = "${{ github.ref_name }}"
-          $version = if ($refName -match '^v(\d+\.\d+\.\d+)$') { $Matches[1] } else { "2.2.4" }
+          $version = if ($refName -match '^v(\d+\.\d+\.\d+)$') { $Matches[1] } else { "2.2.6" }
           $installerName = "H-arpscanSetup-$version.exe"
           "self_contained=$selfContained" >> $env:GITHUB_OUTPUT
           "version=$version" >> $env:GITHUB_OUTPUT
@@ -75,13 +75,27 @@ jobs:
       - name: Build & sign installer (${{ steps.meta.outputs.installer_name }})
         shell: pwsh
         env:
+          CODESIGN_CERT_PFX_BASE64: ${{ secrets.CODESIGN_CERT_PFX_BASE64 }}
+          CODESIGN_CERT_PASSWORD: ${{ secrets.CODESIGN_CERT_PASSWORD }}
           CODESIGN_CERT_THUMBPRINT: ${{ secrets.CODESIGN_CERT_THUMBPRINT }}
         run: |
           $outName = "${{ steps.meta.outputs.installer_name }}"
-          if ($env:CODESIGN_CERT_THUMBPRINT) {
+          if ($env:CODESIGN_CERT_PFX_BASE64) {
+            if (-not $env:CODESIGN_CERT_PASSWORD) {
+              throw "CODESIGN_CERT_PFX_BASE64 is set but CODESIGN_CERT_PASSWORD secret is missing."
+            }
+            $pfxPath = Join-Path $env:RUNNER_TEMP "harpscan-cs.pfx"
+            try {
+              $bytes = [Convert]::FromBase64String(($env:CODESIGN_CERT_PFX_BASE64 -replace '\s', ''))
+              [IO.File]::WriteAllBytes($pfxPath, $bytes)
+              ./src/HArpscan.Setup/build-setup.ps1 -CertPfxPath $pfxPath -CertPfxPassword $env:CODESIGN_CERT_PASSWORD -OutputName $outName
+            } finally {
+              if (Test-Path $pfxPath) { Remove-Item $pfxPath -Force -ErrorAction SilentlyContinue }
+            }
+          } elseif ($env:CODESIGN_CERT_THUMBPRINT) {
             ./src/HArpscan.Setup/build-setup.ps1 -CertThumbprint $env:CODESIGN_CERT_THUMBPRINT -OutputName $outName
           } else {
-            Write-Warning "CODESIGN_CERT_THUMBPRINT secret is not set; build-setup.ps1 will generate a self-signed dev certificate."
+            Write-Warning "No persistent code-signing secret configured; build-setup.ps1 will generate an ephemeral self-signed dev certificate."
             ./src/HArpscan.Setup/build-setup.ps1 -OutputName $outName
           }
 

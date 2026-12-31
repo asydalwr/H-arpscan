@@ -182,6 +182,42 @@ public sealed class DiscoveredDevice
         : MacAddress;
 }
 
+public sealed class StoredDeviceSummary
+{
+    public required string IpAddress { get; init; }
+    public uint IpNumeric { get; init; }
+    public string MacAddress { get; init; } = string.Empty;
+    public string Vendor { get; init; } = "Unknown";
+    public string Hostname { get; init; } = string.Empty;
+    public string InterfaceName { get; init; } = string.Empty;
+    public DateTimeOffset FirstSeenUtc { get; init; }
+    public DateTimeOffset LastSeenUtc { get; init; }
+    public double ResponseTimeMs { get; init; }
+    public int SessionCount { get; init; } = 1;
+    public int TotalReplies { get; init; } = 1;
+    public bool HadConflict { get; init; }
+    public string Notes { get; init; } = string.Empty;
+
+    public DiscoveredDevice ToDiscoveredDevice()
+    {
+        return new DiscoveredDevice
+        {
+            IpAddress = IpAddress,
+            IpNumeric = IpNumeric,
+            MacAddress = MacAddress,
+            Vendor = string.IsNullOrWhiteSpace(Vendor) ? "Unknown" : Vendor,
+            Hostname = Hostname,
+            InterfaceName = InterfaceName,
+            FirstSeenUtc = FirstSeenUtc,
+            LastSeenUtc = LastSeenUtc,
+            ResponseTimeMs = ResponseTimeMs,
+            ReplyCount = TotalReplies,
+            Status = HadConflict ? DeviceStatus.Conflict : DeviceStatus.Online,
+            Notes = Notes
+        };
+    }
+}
+
 public enum ScanRunStatus
 {
     Running,
@@ -274,12 +310,26 @@ public sealed class AppSettings
     public string? CustomOuiFilePath { get; set; }
     public bool AutoRefreshOnNetworkChange { get; set; } = true;
     public Dictionary<string, string> OriginalMacBackups { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+    public List<FavoriteMacEntry> FavoriteMacs { get; set; } = new();
     public List<ScanProfile> SavedProfiles { get; set; } = new()
     {
         new ScanProfile { Name = "Quick Scan", TimeoutMs = 700, Retries = 1, PacketsPerSecond = 500, EnableReverseDns = false },
         new ScanProfile { Name = "Standard Scan", TimeoutMs = 1200, Retries = 2, PacketsPerSecond = 250, EnableReverseDns = true },
         new ScanProfile { Name = "Detailed Scan", TimeoutMs = 2500, Retries = 3, PacketsPerSecond = 150, EnableReverseDns = true }
     };
+}
+
+public sealed class FavoriteMacEntry
+{
+    public string MacAddress { get; set; } = string.Empty;
+    public string Label { get; set; } = string.Empty;
+    public string Vendor { get; set; } = string.Empty;
+    public DateTimeOffset SavedAtUtc { get; set; } = DateTimeOffset.UtcNow;
+
+    [JsonIgnore]
+    public string DisplayText => string.IsNullOrWhiteSpace(Label)
+        ? MacAddress
+        : $"{Label} — {MacAddress}";
 }
 
 public enum MacChangeStatus

@@ -3,12 +3,14 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using WinArpExplorer.Core.Logging;
 using WinArpExplorer.Core.Models;
+using WinArpExplorer.Core.Networking;
 
 namespace WinArpExplorer.Core.Storage;
 
 public sealed class SettingsStore
 {
     private const int MaxBackupBytes = 2 * 1024 * 1024; // 2 MB safety cap
+    public const int MaxFavoriteMacs = 500;
 
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -107,6 +109,31 @@ public sealed class SettingsStore
         settings.OriginalMacBackups = settings.OriginalMacBackups is null
             ? new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
             : new Dictionary<string, string>(settings.OriginalMacBackups, StringComparer.OrdinalIgnoreCase);
+
+        var normalizedFavs = new List<FavoriteMacEntry>();
+        var seenMacs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (settings.FavoriteMacs is not null)
+        {
+            foreach (FavoriteMacEntry entry in settings.FavoriteMacs)
+            {
+                if (normalizedFavs.Count >= MaxFavoriteMacs || entry is null)
+                    break;
+                if (!MacChangerService.TryNormalizeTargetMac(entry.MacAddress, out _, out _, out string formattedMac, out _))
+                    continue;
+                if (!seenMacs.Add(formattedMac))
+                    continue;
+
+                normalizedFavs.Add(new FavoriteMacEntry
+                {
+                    MacAddress = formattedMac,
+                    Label = SanitizeLabel(entry.Label, 80),
+                    Vendor = SanitizeLabel(entry.Vendor, 80),
+                    SavedAtUtc = entry.SavedAtUtc == default ? DateTimeOffset.UtcNow : entry.SavedAtUtc
+                });
+            }
+        }
+        settings.FavoriteMacs = normalizedFavs;
+
         settings.SavedProfiles ??= new List<ScanProfile>();
         foreach (ScanProfile p in settings.SavedProfiles)
         {
@@ -115,5 +142,13 @@ public sealed class SettingsStore
             p.PacketsPerSecond = Math.Clamp(p.PacketsPerSecond, 5, 2000);
         }
         return settings;
+    }
+
+    private static string SanitizeLabel(string? value, int maxLen)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+            return string.Empty;
+        string cleaned = value.Replace("\r", " ").Replace("\n", " ").Trim();
+        return cleaned.Length > maxLen ? cleaned[..maxLen] : cleaned;
     }
 }

@@ -413,6 +413,67 @@ ORDER BY ip_numeric ASC;";
         }
     }
 
+    public List<StoredDeviceSummary> GetAllUniqueDevices()
+    {
+        lock (_dbLock)
+        {
+            using var conn = OpenConnection();
+            const string sql = @"
+SELECT
+    ip_address,
+    ip_numeric,
+    UPPER(mac_address) AS mac_norm,
+    COALESCE(MAX(NULLIF(NULLIF(vendor, ''), 'Unknown')), 'Unknown') AS vendor_best,
+    COALESCE(MAX(NULLIF(NULLIF(hostname, ''), '-')), '') AS hostname_best,
+    MIN(first_seen_utc) AS first_seen,
+    MAX(last_seen_utc) AS last_seen,
+    COUNT(DISTINCT session_id) AS session_count,
+    SUM(reply_count) AS total_replies,
+    COALESCE(MIN(CASE WHEN response_time_ms > 0 THEN response_time_ms END), 0.0) AS best_rtt,
+    MAX(CASE WHEN status = 'Conflict' OR conflict_macs != '' THEN 1 ELSE 0 END) AS had_conflict,
+    MAX(interface_name) AS iface_latest,
+    MAX(notes) AS notes_latest
+FROM scan_devices
+WHERE ip_address != '' AND mac_address != ''
+GROUP BY ip_address, UPPER(mac_address)
+ORDER BY ip_numeric ASC, mac_norm ASC;";
+
+            var list = new List<StoredDeviceSummary>();
+            IntPtr stmt = Prepare(conn, sql);
+            try
+            {
+                while (WinSqliteNative.sqlite3_step(stmt) == WinSqliteNative.SQLITE_ROW)
+                {
+                    long rawReplies = WinSqliteNative.sqlite3_column_int64(stmt, 8);
+                    int totalReplies = rawReplies > int.MaxValue ? int.MaxValue : (int)Math.Max(0, rawReplies);
+
+                    list.Add(new StoredDeviceSummary
+                    {
+                        IpAddress = WinSqliteNative.GetColumnText(stmt, 0),
+                        IpNumeric = (uint)WinSqliteNative.sqlite3_column_int64(stmt, 1),
+                        MacAddress = WinSqliteNative.GetColumnText(stmt, 2),
+                        Vendor = WinSqliteNative.GetColumnText(stmt, 3),
+                        Hostname = WinSqliteNative.GetColumnText(stmt, 4),
+                        FirstSeenUtc = ParseTimestampSafe(WinSqliteNative.GetColumnText(stmt, 5)),
+                        LastSeenUtc = ParseTimestampSafe(WinSqliteNative.GetColumnText(stmt, 6)),
+                        SessionCount = (int)Math.Clamp(WinSqliteNative.sqlite3_column_int64(stmt, 7), 0, int.MaxValue),
+                        TotalReplies = totalReplies,
+                        ResponseTimeMs = WinSqliteNative.sqlite3_column_double(stmt, 9),
+                        HadConflict = WinSqliteNative.sqlite3_column_int64(stmt, 10) != 0,
+                        InterfaceName = WinSqliteNative.GetColumnText(stmt, 11),
+                        Notes = WinSqliteNative.GetColumnText(stmt, 12)
+                    });
+                }
+            }
+            finally
+            {
+                WinSqliteNative.sqlite3_finalize(stmt);
+            }
+
+            return list;
+        }
+    }
+
     public void DeleteSession(long sessionId)
     {
         lock (_dbLock)

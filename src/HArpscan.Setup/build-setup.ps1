@@ -1,5 +1,7 @@
 param(
     [string]$CertThumbprint = "",
+    [string]$CertPfxPath = "",
+    [string]$CertPfxPassword = "",
     [string]$OutputName = "setup.exe"
 )
 
@@ -24,40 +26,77 @@ $iconPath = Join-Path $root "src\WinArpExplorer.App\Assets\h-arpscan.ico"
 $payloadZip = Join-Path $root "src\HArpscan.Setup\payload.zip"
 $installerDir = Join-Path $root "dist\installer"
 $setupExe = Join-Path $installerDir $OutputName
+$publicCerPath = Join-Path $installerDir "H-arpscan-CodeSigning.cer"
 
 New-Item -ItemType Directory -Force -Path $installerDir | Out-Null
 
-if (-not $CertThumbprint) {
-    Write-Warning "No -CertThumbprint supplied. Using a self-signed certificate; Windows SmartScreen may show an Unknown Publisher warning on other machines."
-    $cert = Get-ChildItem Cert:\CurrentUser\My -CodeSigningCert | Where-Object { $_.Subject -eq "CN=H-arpscan (asydalwr), O=asydalwr" } | Select-Object -First 1
-    if (-not $cert) {
-        $cert = New-SelfSignedCertificate -Type CodeSigningCert -Subject "CN=H-arpscan (asydalwr), O=asydalwr" -FriendlyName "H-arpscan Code Signing" -CertStoreLocation "Cert:\CurrentUser\My" -HashAlgorithm SHA256 -NotAfter (Get-Date).AddYears(3)
+$importedThumbprint = ""
+try {
+    if ($CertPfxPath) {
+        if (-not (Test-Path $CertPfxPath)) {
+            throw "Certificate PFX file not found: $CertPfxPath"
+        }
+        $securePass = if ($CertPfxPassword) {
+            ConvertTo-SecureString -String $CertPfxPassword -AsPlainText -Force
+        } else {
+            $null
+        }
+        $importParams = @{
+            FilePath          = $CertPfxPath
+            CertStoreLocation = "Cert:\CurrentUser\My"
+        }
+        if ($securePass) {
+            $importParams["Password"] = $securePass
+        }
+        $cert = Import-PfxCertificate @importParams
+        $CertThumbprint = $cert.Thumbprint
+        $importedThumbprint = $cert.Thumbprint
+        Export-Certificate -Cert $cert -FilePath $publicCerPath -Force | Out-Null
+        Write-Host "Using persistent PFX certificate (Thumbprint: $CertThumbprint)" -ForegroundColor Green
+    } elseif ($CertThumbprint) {
+        $existingCert = Get-ChildItem "Cert:\CurrentUser\My\$CertThumbprint" -ErrorAction SilentlyContinue
+        if ($existingCert) {
+            Export-Certificate -Cert $existingCert -FilePath $publicCerPath -Force | Out-Null
+        }
+        Write-Host "Using certificate from store (Thumbprint: $CertThumbprint)" -ForegroundColor Green
+    } else {
+        Write-Warning "No -CertPfxPath or -CertThumbprint supplied. Using a self-signed certificate; Windows SmartScreen may show an Unknown Publisher warning on other machines."
+        $cert = Get-ChildItem Cert:\CurrentUser\My -CodeSigningCert | Where-Object { $_.Subject -eq "CN=H-arpscan (asydalwr), O=asydalwr" } | Select-Object -First 1
+        if (-not $cert) {
+            $cert = New-SelfSignedCertificate -Type CodeSigningCert -Subject "CN=H-arpscan (asydalwr), O=asydalwr" -FriendlyName "H-arpscan Code Signing" -CertStoreLocation "Cert:\CurrentUser\My" -HashAlgorithm SHA256 -NotAfter (Get-Date).AddYears(3)
+        }
+        $CertThumbprint = $cert.Thumbprint
+        Export-Certificate -Cert $cert -FilePath $publicCerPath -Force | Out-Null
     }
-    $CertThumbprint = $cert.Thumbprint
-    Export-Certificate -Cert $cert -FilePath (Join-Path $installerDir "H-arpscan-CodeSigning.cer") -Force | Out-Null
+
+    & $signtool sign /sha1 $CertThumbprint /fd SHA256 /d "H-arpscan" /du "https://github.com/asydalwr" "dist\H-arpscan\H-arpscan.exe"
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    & $signtool sign /sha1 $CertThumbprint /fd SHA256 /d "H-arpscan CLI" /du "https://github.com/asydalwr" "dist\H-arpscan\h-arpscan-cli.exe"
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+    if (Test-Path $payloadZip) { Remove-Item $payloadZip -Force }
+    Compress-Archive -Path "dist\H-arpscan\*" -DestinationPath $payloadZip -CompressionLevel Optimal
+
+    & $csc /nologo /target:winexe /platform:x64 /optimize+ `
+        "/out:$setupExe" `
+        "/win32icon:$iconPath" `
+        "/resource:$payloadZip,payload.zip" `
+        "/resource:$iconPath,h-arpscan.ico" `
+        "/r:System.IO.Compression.dll" `
+        "/r:System.IO.Compression.FileSystem.dll" `
+        "/r:Microsoft.CSharp.dll" `
+        "src\HArpscan.Setup\SetupProgram.cs"
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+    & $signtool sign /sha1 $CertThumbprint /fd SHA256 /d "H-arpscan Setup" /du "https://github.com/asydalwr" $setupExe
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+    Write-Host "=== SIGNATURES ===" -ForegroundColor Cyan
+    Get-AuthenticodeSignature "dist\H-arpscan\H-arpscan.exe", "dist\H-arpscan\h-arpscan-cli.exe", $setupExe |
+        Format-Table Path, Status, @{N='Thumbprint';E={$_.SignerCertificate.Thumbprint}}, @{N='Subject';E={$_.SignerCertificate.Subject}} -AutoSize
+} finally {
+    if ($importedThumbprint) {
+        Remove-Item "Cert:\CurrentUser\My\$importedThumbprint" -Force -ErrorAction SilentlyContinue
+    }
 }
 
-& $signtool sign /sha1 $CertThumbprint /fd SHA256 /d "H-arpscan" /du "https://github.com/asydalwr" "dist\H-arpscan\H-arpscan.exe"
-if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-& $signtool sign /sha1 $CertThumbprint /fd SHA256 /d "H-arpscan CLI" /du "https://github.com/asydalwr" "dist\H-arpscan\h-arpscan-cli.exe"
-if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-
-if (Test-Path $payloadZip) { Remove-Item $payloadZip -Force }
-Compress-Archive -Path "dist\H-arpscan\*" -DestinationPath $payloadZip -CompressionLevel Optimal
-
-& $csc /nologo /target:winexe /platform:x64 /optimize+ `
-    "/out:$setupExe" `
-    "/win32icon:$iconPath" `
-    "/resource:$payloadZip,payload.zip" `
-    "/resource:$iconPath,h-arpscan.ico" `
-    "/r:System.IO.Compression.dll" `
-    "/r:System.IO.Compression.FileSystem.dll" `
-    "/r:Microsoft.CSharp.dll" `
-    "src\HArpscan.Setup\SetupProgram.cs"
-if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-
-& $signtool sign /sha1 $CertThumbprint /fd SHA256 /d "H-arpscan Setup" /du "https://github.com/asydalwr" $setupExe
-if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-
-Write-Host "=== SIGNATURES ===" -ForegroundColor Cyan
-Get-AuthenticodeSignature "dist\H-arpscan\H-arpscan.exe", "dist\H-arpscan\h-arpscan-cli.exe", $setupExe | Format-Table Path, Status, @{N='Subject';E={$_.SignerCertificate.Subject}} -AutoSize
