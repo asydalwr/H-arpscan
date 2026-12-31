@@ -32,6 +32,7 @@ public sealed partial class DeviceItemViewModel : ObservableObject
     [ObservableProperty] private bool _isNewDevice;
     [ObservableProperty] private bool _isSelected;
     [ObservableProperty] private bool _isFavorite;
+    [ObservableProperty] private int _seenSessionsCount = 1;
 
     public void SyncFromModel()
     {

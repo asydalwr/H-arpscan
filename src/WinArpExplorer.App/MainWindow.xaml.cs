@@ -63,4 +63,19 @@ public partial class MainWindow : Window
             _viewModel.OpenDeviceDetailsCommand.Execute(_viewModel.SelectedHistoryDevice);
         }
     }
+
+    private void AllDevicesGrid_MouseDoubleClick(object sender, MouseButtonEventArgs e)
+    {
+        if (e.OriginalSource is FrameworkElement fe && fe.DataContext is DeviceItemViewModel clicked)
+        {
+            _viewModel.SelectedAllDevice = clicked;
+            _viewModel.OpenDeviceDetailsCommand.Execute(clicked);
+            return;
+        }
+
+        if (_viewModel.SelectedAllDevice is not null)
+        {
+            _viewModel.OpenDeviceDetailsCommand.Execute(_viewModel.SelectedAllDevice);
+        }
+    }
 }

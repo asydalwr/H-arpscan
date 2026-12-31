@@ -198,4 +198,15 @@
     <sys:String x:Key="BtnRemoveFavorite">Remove</sys:String>
     <sys:String x:Key="ColFav">Fav</sys:String>
     <sys:String x:Key="TooltipToggleFavorite">Save or remove MAC from favorites</sys:String>
+
+    <sys:String x:Key="NavAllDevices">All Devices</sys:String>
+    <sys:String x:Key="TitleAllUniqueDevices">All Stored Devices (Unique)</sys:String>
+    <sys:String x:Key="SubtitleAllUniqueDevices">Deduplicated inventory of every IP and MAC across all saved scan sessions</sys:String>
+    <sys:String x:Key="KpiUniqueDevices">Unique (IP+MAC)</sys:String>
+    <sys:String x:Key="KpiUniqueMacs">Unique MACs</sys:String>
+    <sys:String x:Key="KpiUniqueIps">Unique IPs</sys:String>
+    <sys:String x:Key="KpiUniqueVendors">Unique Vendors</sys:String>
+    <sys:String x:Key="LblAllDevicesSearch">Search by IP, MAC, or Vendor...</sys:String>
+    <sys:String x:Key="ColSessions">Sessions</sys:String>
+    <sys:String x:Key="LblShowingCountPrefix">Showing:</sys:String>
 </ResourceDictionary>

@@ -1337,4 +1337,95 @@ public sealed class CoreTests
             Directory.Delete(tempDir, recursive: true);
         }
     }
+
+    [Fact]
+    public void SqliteHistory_GetAllUniqueDevices_DeduplicatesPairsAndAggregatesMetadata()
+    {
+        string tempDir = Path.Combine(Path.GetTempPath(), $"harpscan-uniq-{Guid.NewGuid()}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var repo = new SqliteHistoryRepository(Path.Combine(tempDir, "history.db"));
+            DateTimeOffset t1 = new(2026, 12, 1, 10, 0, 0, TimeSpan.Zero);
+            DateTimeOffset t2 = new(2026, 12, 2, 12, 0, 0, TimeSpan.Zero);
+            DateTimeOffset t3 = new(2026, 12, 3, 15, 0, 0, TimeSpan.Zero);
+
+            repo.SaveScanResult(new ScanExecutionResult
+            {
+                Summary = new ScanSessionSummary { TargetRange = "192.168.1.0/24", Status = ScanRunStatus.Completed, StartedAtUtc = t1, CompletedAtUtc = t1 },
+                Devices = new[]
+                {
+                    new DiscoveredDevice
+                    {
+                        IpAddress = "192.168.1.20", IpNumeric = 3232235796,
+                        MacAddress = "aa:bb:cc:11:22:33", Vendor = "Unknown", Hostname = "-",
+                        ResponseTimeMs = 12.5, ReplyCount = 2, FirstSeenUtc = t1, LastSeenUtc = t1
+                    },
+                    new DiscoveredDevice
+                    {
+                        IpAddress = "192.168.1.5", IpNumeric = 3232235781,
+                        MacAddress = "00:11:22:33:44:55", Vendor = "Cisco", Hostname = "router.local",
+                        ResponseTimeMs = 2.0, ReplyCount = 1, FirstSeenUtc = t1, LastSeenUtc = t1
+                    }
+                }
+            });
+
+            repo.SaveScanResult(new ScanExecutionResult
+            {
+                Summary = new ScanSessionSummary { TargetRange = "192.168.1.0/24", Status = ScanRunStatus.Completed, StartedAtUtc = t2, CompletedAtUtc = t2 },
+                Devices = new[]
+                {
+                    // Duplicate (IP, MAC) with uppercase MAC, better Vendor/Hostname, earlier/later timestamps
+                    new DiscoveredDevice
+                    {
+                        IpAddress = "192.168.1.20", IpNumeric = 3232235796,
+                        MacAddress = "AA:BB:CC:11:22:33", Vendor = "Apple, Inc.", Hostname = "iphone.local",
+                        ResponseTimeMs = 4.2, ReplyCount = 3, FirstSeenUtc = t2, LastSeenUtc = t2
+                    },
+                    // Same MAC on a different DHCP IP -> MUST remain as a separate unique row
+                    new DiscoveredDevice
+                    {
+                        IpAddress = "192.168.1.25", IpNumeric = 3232235801,
+                        MacAddress = "AA:BB:CC:11:22:33", Vendor = "Apple, Inc.", Hostname = "iphone.local",
+                        ResponseTimeMs = 6.0, ReplyCount = 1, FirstSeenUtc = t2, LastSeenUtc = t2
+                    },
+                    // Same IP with a different MAC -> MUST remain as a separate row (with conflict flagged)
+                    new DiscoveredDevice
+                    {
+                        IpAddress = "192.168.1.5", IpNumeric = 3232235781,
+                        MacAddress = "02:DE:AD:BE:EF:01", Vendor = "Randomized", Hostname = "",
+                        ResponseTimeMs = 3.0, ReplyCount = 1, FirstSeenUtc = t2, LastSeenUtc = t3,
+                        Status = DeviceStatus.Conflict
+                    }
+                }
+            });
+
+            List<StoredDeviceSummary> unique = repo.GetAllUniqueDevices();
+            Assert.Equal(4, unique.Count);
+
+            // Ordered numerically by IP, then MAC
+            Assert.Equal("192.168.1.5", unique[0].IpAddress);
+            Assert.Equal("00:11:22:33:44:55", unique[0].MacAddress);
+            Assert.Equal("192.168.1.5", unique[1].IpAddress);
+            Assert.Equal("02:DE:AD:BE:EF:01", unique[1].MacAddress);
+            Assert.True(unique[1].HadConflict);
+            Assert.Equal("192.168.1.20", unique[2].IpAddress);
+            Assert.Equal("192.168.1.25", unique[3].IpAddress);
+
+            // Aggregated metadata for duplicate (192.168.1.20, AA:BB:CC:11:22:33)
+            StoredDeviceSummary merged = unique[2];
+            Assert.Equal("AA:BB:CC:11:22:33", merged.MacAddress);
+            Assert.Equal("Apple, Inc.", merged.Vendor);
+            Assert.Equal("iphone.local", merged.Hostname);
+            Assert.Equal(2, merged.SessionCount);
+            Assert.Equal(5, merged.TotalReplies);
+            Assert.Equal(t1, merged.FirstSeenUtc);
+            Assert.Equal(t2, merged.LastSeenUtc);
+            Assert.Equal(4.2, merged.ResponseTimeMs);
+        }
+        finally
+        {
+            Directory.Delete(tempDir, recursive: true);
+        }
+    }
 }

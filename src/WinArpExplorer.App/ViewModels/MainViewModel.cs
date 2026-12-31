@@ -25,6 +25,7 @@ public enum NavigationTab
     Scanner,
     Adapters,
     History,
+    AllDevices,
     OuiExport,
     Diagnostics,
     About
@@ -112,6 +113,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         HistoryDevicesView = CollectionViewSource.GetDefaultView(HistoryDevices);
         HistoryDevicesView.Filter = FilterHistoryDevice;
         RebuildHistoryVendorFilters();
+
+        AllStoredDevicesView = CollectionViewSource.GetDefaultView(AllStoredDevices);
+        AllStoredDevicesView.Filter = FilterAllStoredDevice;
+        RebuildAllDevicesVendorFilters();
+
         SyncFavoriteMacsFromSettings();
 
         foreach (ScanProfile p in _settings.SavedProfiles)
@@ -166,6 +172,10 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public ObservableCollection<DeviceItemViewModel> HistoryDevices { get; } = new();
     public ICollectionView HistoryDevicesView { get; }
     public ObservableCollection<VendorFilterOption> HistoryVendorFilters { get; } = new();
+    public ObservableCollection<DeviceItemViewModel> AllStoredDevices { get; } = new();
+    public ICollectionView AllStoredDevicesView { get; }
+    public ObservableCollection<VendorFilterOption> AllDevicesVendorFilters { get; } = new();
+    private bool _allDevicesDirty = true;
     public ObservableCollection<FavoriteMacEntry> FavoriteMacs { get; } = new();
     private readonly HashSet<string> _favoriteMacSet = new(StringComparer.OrdinalIgnoreCase);
     public ObservableCollection<DeviceItemViewModel> DisappearedDevices { get; } = new();
@@ -246,6 +256,19 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [ObservableProperty] private bool _canCompactDb = true;
     [ObservableProperty] private string _comparisonSummaryText = string.Empty;
 
+    // All Unique Stored Devices
+    [ObservableProperty] private DeviceItemViewModel? _selectedAllDevice;
+    [ObservableProperty] private string _allDevicesSearchText = string.Empty;
+    [ObservableProperty] private VendorFilterOption? _selectedAllDevicesVendorFilter;
+    [ObservableProperty] private bool _groupAllDevicesByVendor;
+    [ObservableProperty] private bool _showAllDevicesFavoritesOnly;
+    [ObservableProperty] private int _uniqueAllDevicesCount;
+    [ObservableProperty] private int _uniqueMacsCount;
+    [ObservableProperty] private int _uniqueIpsCount;
+    [ObservableProperty] private int _uniqueVendorsCount;
+    [ObservableProperty] private int _allDevicesFilteredCount;
+    [ObservableProperty] private bool _isLoadingAllDevices;
+
     // OUI
     [ObservableProperty] private int _ouiEntryCount;
     [ObservableProperty] private string _ouiLastUpdatedDisplay = "-";
@@ -260,6 +283,14 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [ObservableProperty] private string _notificationKind = "Info"; // Info, Success, Warning, Error
     [ObservableProperty] private bool _hasNotification;
 
+    partial void OnActiveTabChanged(NavigationTab value)
+    {
+        if (value == NavigationTab.AllDevices && _allDevicesDirty)
+        {
+            _ = RefreshAllDevicesAsync();
+        }
+    }
+
     partial void OnIsArabicChanged(bool value)
     {
         CurrentFlowDirection = value ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
@@ -270,6 +301,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         UpdatePrivilegeAndNpcapLabels();
         RebuildVendorFilters();
         RebuildHistoryVendorFilters();
+        RebuildAllDevicesVendorFilters();
         RefreshOuiStats();
     }
 
@@ -323,6 +355,22 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     }
 
     partial void OnShowHistoryFavoritesOnlyChanged(bool value) => HistoryDevicesView.Refresh();
+
+    partial void OnAllDevicesSearchTextChanged(string value) => RefreshAllDevicesViewAndCount();
+
+    partial void OnSelectedAllDevicesVendorFilterChanged(VendorFilterOption? value) => RefreshAllDevicesViewAndCount();
+
+    partial void OnGroupAllDevicesByVendorChanged(bool value)
+    {
+        AllStoredDevicesView.GroupDescriptions.Clear();
+        if (value)
+        {
+            AllStoredDevicesView.GroupDescriptions.Add(new PropertyGroupDescription(nameof(DeviceItemViewModel.Vendor)));
+        }
+        RefreshAllDevicesViewAndCount();
+    }
+
+    partial void OnShowAllDevicesFavoritesOnlyChanged(bool value) => RefreshAllDevicesViewAndCount();
 
     partial void OnIsDarkThemeChanged(bool value)
     {
@@ -1009,6 +1057,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             SyncFavoriteMacsFromSettings();
             DevicesView.Refresh();
             HistoryDevicesView.Refresh();
+            RefreshAllDevicesViewAndCount();
             ShowBanner("Info", IsArabic
                 ? $"تمت إزالة {Ltr(formattedMac)} من المفضلة."
                 : $"Removed {formattedMac} from favorites.");
@@ -1041,6 +1090,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             string.Equals(f.MacAddress, formattedMac, StringComparison.OrdinalIgnoreCase));
         DevicesView.Refresh();
         HistoryDevicesView.Refresh();
+        RefreshAllDevicesViewAndCount();
         ShowBanner("Success", IsArabic
             ? $"تم حفظ {Ltr(formattedMac)} في المفضلة."
             : $"Saved {formattedMac} to favorites.");
@@ -1077,6 +1127,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         SyncFavoriteMacsFromSettings();
         DevicesView.Refresh();
         HistoryDevicesView.Refresh();
+        RefreshAllDevicesViewAndCount();
         ShowBanner("Info", IsArabic
             ? $"تمت إزالة {Ltr(target.MacAddress)} من المفضلة."
             : $"Removed {target.MacAddress} from favorites.");
@@ -1112,6 +1163,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         foreach (DeviceItemViewModel vm in Devices)
             vm.IsFavorite = IsMacFavorite(vm.Model.MacAddress);
         foreach (DeviceItemViewModel vm in HistoryDevices)
+            vm.IsFavorite = IsMacFavorite(vm.Model.MacAddress);
+        foreach (DeviceItemViewModel vm in AllStoredDevices)
             vm.IsFavorite = IsMacFavorite(vm.Model.MacAddress);
     }
 
@@ -1567,6 +1620,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             }
             UpdateHistorySelectionState();
             RefreshDatabaseSizeDisplay();
+            _allDevicesDirty = true;
+            if (ActiveTab == NavigationTab.AllDevices)
+                await RefreshAllDevicesAsync();
         }
         catch (Exception ex)
         {
@@ -1673,6 +1729,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             SelectedHistorySession = null;
             HistoryDevices.Clear();
             UpdateHistorySelectionState();
+            ClearAllStoredDevicesState();
             RefreshDatabaseSizeDisplay();
             ShowBanner("Success", IsArabic
                 ? $"تم حذف جميع السجلات ({deleted}) وضغط قاعدة البيانات ({DatabaseSizeDisplay})."
@@ -1683,6 +1740,104 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             _logger.Warn("History", "Failed clearing all scan history.", ex);
             ShowBanner("Error", IsArabic ? $"فشل حذف جميع السجلات: {ex.Message}" : $"Failed deleting all records: {ex.Message}");
         }
+    }
+
+    private void ClearAllStoredDevicesState()
+    {
+        AllStoredDevices.Clear();
+        SelectedAllDevice = null;
+        UniqueAllDevicesCount = 0;
+        UniqueMacsCount = 0;
+        UniqueIpsCount = 0;
+        UniqueVendorsCount = 0;
+        AllDevicesFilteredCount = 0;
+        _allDevicesDirty = false;
+        RebuildAllDevicesVendorFilters();
+    }
+
+    [RelayCommand]
+    private async Task RefreshAllDevicesAsync()
+    {
+        if (IsLoadingAllDevices) return;
+        IsLoadingAllDevices = true;
+        try
+        {
+            List<StoredDeviceSummary> unique = await Task.Run(() => _historyRepo.GetAllUniqueDevices());
+            var macSet = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var ipSet = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var vendorSet = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            AllStoredDevices.Clear();
+            SelectedAllDevice = null;
+            foreach (StoredDeviceSummary summary in unique)
+            {
+                DiscoveredDevice model = summary.ToDiscoveredDevice();
+                var vm = new DeviceItemViewModel(model)
+                {
+                    IsFavorite = IsMacFavorite(model.MacAddress),
+                    SeenSessionsCount = summary.SessionCount
+                };
+                AllStoredDevices.Add(vm);
+
+                if (!string.IsNullOrWhiteSpace(summary.MacAddress))
+                    macSet.Add(summary.MacAddress);
+                if (!string.IsNullOrWhiteSpace(summary.IpAddress))
+                    ipSet.Add(summary.IpAddress);
+                vendorSet.Add(NormalizeVendorName(summary.Vendor));
+            }
+
+            UniqueAllDevicesCount = AllStoredDevices.Count;
+            UniqueMacsCount = macSet.Count;
+            UniqueIpsCount = ipSet.Count;
+            UniqueVendorsCount = vendorSet.Count;
+            _allDevicesDirty = false;
+
+            RebuildAllDevicesVendorFilters();
+            RefreshAllDevicesViewAndCount();
+        }
+        catch (Exception ex)
+        {
+            _logger.Warn("History", "Failed loading unique stored devices.", ex);
+            ShowBanner("Error", IsArabic
+                ? $"تعذر تحميل قائمة الأجهزة الفريدة: {ex.Message}"
+                : $"Failed loading unique stored devices: {ex.Message}");
+        }
+        finally
+        {
+            IsLoadingAllDevices = false;
+        }
+    }
+
+    [RelayCommand]
+    private void ClearAllDevicesFilters()
+    {
+        AllDevicesSearchText = string.Empty;
+        SelectedAllDevicesVendorFilter = AllDevicesVendorFilters.FirstOrDefault(v => v.IsAll);
+        GroupAllDevicesByVendor = false;
+        ShowAllDevicesFavoritesOnly = false;
+    }
+
+    [RelayCommand]
+    private void CopyAllDevicesFiltered()
+    {
+        List<DiscoveredDevice> toCopy = AllStoredDevicesView.Cast<DeviceItemViewModel>().Select(d => d.Model).ToList();
+        if (toCopy.Count == 0)
+        {
+            ShowBanner("Info", IsArabic ? "لا توجد أجهزة مطابقة للنسخ." : "No matching devices to copy.");
+            return;
+        }
+
+        string text = ReportExportService.FormatDevicesForClipboard(toCopy);
+        _ui.CopyToClipboard(text);
+        ShowBanner("Success", IsArabic
+            ? $"تم نسخ {toCopy.Count} جهازاً فريداً إلى الحافظة."
+            : $"Copied {toCopy.Count} unique devices to clipboard.");
+    }
+
+    private void RefreshAllDevicesViewAndCount()
+    {
+        AllStoredDevicesView.Refresh();
+        AllDevicesFilteredCount = AllStoredDevicesView.Cast<object>().Count();
     }
 
     [RelayCommand]
@@ -1877,6 +2032,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 SyncFavoriteMacsFromSettings();
                 DevicesView.Refresh();
                 HistoryDevicesView.Refresh();
+                RefreshAllDevicesViewAndCount();
                 SavedProfiles.Clear();
                 foreach (ScanProfile p in _settings.SavedProfiles)
                     SavedProfiles.Add(p);
@@ -1911,6 +2067,38 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private static string NormalizeVendorName(string? vendor)
         => string.IsNullOrWhiteSpace(vendor) ? "Unknown" : vendor.Trim();
 
+    private static string StripMacSeparators(string value)
+        => value.Replace(":", string.Empty)
+                .Replace("-", string.Empty)
+                .Replace(".", string.Empty)
+                .Replace(" ", string.Empty);
+
+    private static bool MatchesDeviceSearch(DeviceItemViewModel d, string query)
+    {
+        if (string.IsNullOrWhiteSpace(query))
+            return true;
+
+        string q = query.Trim();
+        if (d.IpAddress.Contains(q, StringComparison.OrdinalIgnoreCase) ||
+            d.MacDisplay.Contains(q, StringComparison.OrdinalIgnoreCase) ||
+            d.Vendor.Contains(q, StringComparison.OrdinalIgnoreCase) ||
+            d.Hostname.Contains(q, StringComparison.OrdinalIgnoreCase) ||
+            d.Notes.Contains(q, StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        string qHex = StripMacSeparators(q);
+        if (qHex.Length >= 2)
+        {
+            string macHex = StripMacSeparators(d.MacDisplay);
+            if (macHex.Contains(qHex, StringComparison.OrdinalIgnoreCase))
+                return true;
+        }
+
+        return false;
+    }
+
     private bool FilterDevice(object obj)
     {
         if (obj is not DeviceItemViewModel d) return false;
@@ -1925,15 +2113,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             !string.Equals(NormalizeVendorName(d.Vendor), vf.Key, StringComparison.OrdinalIgnoreCase))
             return false;
 
-        if (string.IsNullOrWhiteSpace(SearchText))
-            return true;
-
-        string q = SearchText.Trim();
-        return d.IpAddress.Contains(q, StringComparison.OrdinalIgnoreCase) ||
-               d.MacDisplay.Contains(q, StringComparison.OrdinalIgnoreCase) ||
-               d.Vendor.Contains(q, StringComparison.OrdinalIgnoreCase) ||
-               d.Hostname.Contains(q, StringComparison.OrdinalIgnoreCase) ||
-               d.Notes.Contains(q, StringComparison.OrdinalIgnoreCase);
+        return MatchesDeviceSearch(d, SearchText);
     }
 
     private bool FilterHistoryDevice(object obj)
@@ -1949,11 +2129,27 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         return true;
     }
 
+    private bool FilterAllStoredDevice(object obj)
+    {
+        if (obj is not DeviceItemViewModel d) return false;
+
+        if (ShowAllDevicesFavoritesOnly && !d.IsFavorite)
+            return false;
+        if (SelectedAllDevicesVendorFilter is { IsAll: false } vf &&
+            !string.Equals(NormalizeVendorName(d.Vendor), vf.Key, StringComparison.OrdinalIgnoreCase))
+            return false;
+
+        return MatchesDeviceSearch(d, AllDevicesSearchText);
+    }
+
     private void RebuildVendorFilters()
         => SelectedVendorFilter = RebuildVendorFiltersFor(Devices, VendorFilters, SelectedVendorFilter);
 
     private void RebuildHistoryVendorFilters()
         => SelectedHistoryVendorFilter = RebuildVendorFiltersFor(HistoryDevices, HistoryVendorFilters, SelectedHistoryVendorFilter);
+
+    private void RebuildAllDevicesVendorFilters()
+        => SelectedAllDevicesVendorFilter = RebuildVendorFiltersFor(AllStoredDevices, AllDevicesVendorFilters, SelectedAllDevicesVendorFilter);
 
     private VendorFilterOption? RebuildVendorFiltersFor(
         ICollection<DeviceItemViewModel> source,

@@ -198,4 +198,15 @@
     <sys:String x:Key="BtnRemoveFavorite">إزالة</sys:String>
     <sys:String x:Key="ColFav">مفضل</sys:String>
     <sys:String x:Key="TooltipToggleFavorite">حفظ أو إزالة MAC من المفضلة</sys:String>
+
+    <sys:String x:Key="NavAllDevices">كل الأجهزة</sys:String>
+    <sys:String x:Key="TitleAllUniqueDevices">جميع الأجهزة المخزّنة (بدون تكرار)</sys:String>
+    <sys:String x:Key="SubtitleAllUniqueDevices">سجل موحّد لكل عنوان IP و MAC عبر جميع جلسات الفحص دون تكرار</sys:String>
+    <sys:String x:Key="KpiUniqueDevices">الأجهزة الفريدة (IP+MAC)</sys:String>
+    <sys:String x:Key="KpiUniqueMacs">عناوين MAC الفريدة</sys:String>
+    <sys:String x:Key="KpiUniqueIps">عناوين IP الفريدة</sys:String>
+    <sys:String x:Key="KpiUniqueVendors">الشركات المصنّعة</sys:String>
+    <sys:String x:Key="LblAllDevicesSearch">بحث عن جهاز بـ IP أو MAC أو الشركة...</sys:String>
+    <sys:String x:Key="ColSessions">الجلسات</sys:String>
+    <sys:String x:Key="LblShowingCountPrefix">المعروض:</sys:String>
 </ResourceDictionary>
